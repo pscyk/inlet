@@ -1,0 +1,125 @@
+namespace inlet
+
+// A small panoramic illustration. Cache once at launch and composite it
+// underneath the live clock, so animation frames never redraw the ridges.
+priv fn noise(x: f64) -> f64 {
+    let value = (x * 132.317 + 5.54).sin() * 5472.391
+    value - value.floor()
+}
+
+priv fn ridge(x0: f64, y0: f64, x1: f64, y1: f64, roughness: f64, seed: f64) needs { Mac } {
+    for i in 1..=36 {
+        let t = i.to_f64() / 36.0
+        let u = t * 5.0 + seed
+        let texture = u.sin() + 0.46 * (u * 3.8).sin() + 0.31 * (u * 11.0).cos() + 0.5 * (noise(u) - 0.5)
+        Mac.line(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + texture * roughness * (t * 3.14159).sin())
+    }
+}
+
+priv fn fir(x: f64, y: f64, h: f64, c: i32) needs { Mac } {
+    Mac.point(x, y - h)
+    for i in 1..=7 {
+        let k = i.to_f64()
+        Mac.line(x + h * (0.023 * k + noise(x + k) * 0.025), y - h + h * k * 0.14)
+        Mac.line(x + h * k * 0.011, y - h + h * k * 0.124)
+    }
+    Mac.line(x, y + 2.0)
+    for i in 0..7 {
+        let k = 7.0 - i.to_f64()
+        Mac.line(x - h * k * 0.011, y - h + h * k * 0.124)
+        Mac.line(x - h * (0.023 * k + noise(x - k) * 0.025), y - h + h * k * 0.14)
+    }
+    Mac.fill(c, 0)
+}
+
+priv fn panorama() needs { Mac } {
+    Mac.begin(424.0, 104.0)
+    Mac.gradient(260.0, 0.0, 260.0, 66.0, 0x6e4869, 0xff9561, 1.0, 1.0)
+    Mac.gradient(0.0, 19.0, 0.0, 67.0, 0xeb6a58, 0xffc678, 0.35, 1.0)
+    for i in 0..16 {
+        let r = 90.0 - i.to_f64() * 4.5
+        Mac.push()
+        Mac.opacity(0.054)
+        Mac.rect(310.0 - r, 48.0 - r, 2.0 * r, 2.0 * r, r, 0xffb458)
+        Mac.pop()
+    }
+    for i in 0..48 {
+        let t = i.to_f64()
+        Mac.push()
+        Mac.opacity(0.05 + noise(t) * 0.14)
+        Mac.rect(noise(t + 13.0) * 440.0 - 32.0, noise(t + 5.0) * 57.0, 5.0 + noise(t * 2.0) * 54.0, 0.25 + noise(t) * 1.0, 0.7, 0xffda9d)
+        Mac.pop()
+    }
+    Mac.rect(292.0, 29.0, 36.0, 36.0, 18.0, 0xffecaf)
+    Mac.point(0.0, 18.0)
+    ridge(0.0, 18.0, 185.0, 37.0, 5.0, 4.0)
+    ridge(185.0, 37.0, 238.0, 48.0, 3.5, 4.0)
+    ridge(238.0, 48.0, 280.0, 58.0, 2.1, 5.0)
+    ridge(280.0, 58.0, 322.0, 56.0, 2.5, 7.0)
+    ridge(322.0, 56.0, 397.0, 31.0, 3.0, 13.0)
+    Mac.line(424.0, 35.0)
+    Mac.line(424.0, 72.0)
+    Mac.line(0.0, 72.0)
+    Mac.fill(0xdb7158, 0)
+    Mac.point(0.0, 30.0)
+    ridge(0.0, 30.0, 249.0, 53.0, 6.0, 9.0)
+    ridge(249.0, 53.0, 301.0, 68.0, 2.0, 11.0)
+    ridge(301.0, 68.0, 370.0, 52.0, 2.0, 19.0)
+    ridge(370.0, 52.0, 424.0, 36.0, 4.0, 13.0)
+    Mac.line(424.0, 71.0)
+    Mac.line(0.0, 71.0)
+    Mac.fill(0xb45350, 0)
+    Mac.rect(0.0, 69.0, 424.0, 35.0, 0.0, 0xf89965)
+    Mac.gradient(0.0, 69.0, 0.0, 104.0, 0xfaa86e, 0x853e55, 0.0, 1.0)
+    for i in 0..155 {
+        let k = i.to_f64()
+        let v = noise(k)
+        let x = if i < 70 { 310.0 + (noise(k + 2.0) - 0.5) * (v * 38.0 + 14.0) } else { 214.0 + noise(k + 2.0) * 200.0 }
+        Mac.push()
+        Mac.opacity(0.18 + noise(k + 1.0) * 0.55)
+        Mac.rect(x - 3.0, 69.0 + v * 35.0, 1.0 + noise(k + 7.0) * 8.0, 0.6, 0.3, if i < 70 { 0xffda87 } else { 0xf99e74 })
+        Mac.pop()
+    }
+    Mac.point(0.0, 6.0)
+    ridge(0.0, 6.0, 170.0, 36.0, 9.0, 15.0)
+    ridge(170.0, 36.0, 238.0, 64.0, 3.0, 0.5)
+    ridge(238.0, 64.0, 289.0, 73.0, 1.0, 12.0)
+    Mac.line(0.0, 83.0)
+    Mac.fill(0x71374a, 0)
+    Mac.point(334.0, 76.0)
+    ridge(334.0, 76.0, 424.0, 44.0, 3.0, 5.0)
+    Mac.line(425.0, 80.0)
+    Mac.fill(0x773447, 0)
+    Mac.point(0.0, 14.0)
+    ridge(0.0, 14.0, 214.0, 69.0, 6.0, 6.0)
+    ridge(214.0, 69.0, 271.0, 83.0, 1.5, 7.0)
+    Mac.line(0.0, 91.0)
+    Mac.fill(0x46263c, 0)
+    Mac.point(0.0, 51.0)
+    ridge(0.0, 51.0, 145.0, 64.0, 3.0, 5.0)
+    ridge(145.0, 64.0, 246.0, 95.0, 3.0, 7.0)
+    Mac.line(291.0, 104.0)
+    Mac.line(0.0, 104.0)
+    Mac.fill(0x20182d, 0)
+    Mac.point(320.0, 105.0)
+    ridge(320.0, 105.0, 425.0, 64.0, 2.0, 4.2)
+    Mac.line(425.0, 105.0)
+    Mac.fill(0x21162a, 0)
+    for i in 0..102 {
+        let v = i.to_f64()
+        let h = 4.0 + noise(v) * v * 0.35
+        fir(338.0 + 0.86 * v, 105.0 - 0.357 * v, h, 0x21162a)
+        fir(240.0 - 1.2 * v, 100.0 - 0.31 * v, h * 0.8, 0x20182d)
+    }
+    for i in 0..3 {
+        let x = 242.0 + i.to_f64() * 13.0
+        let y = if i == 1 { 18.0 } else { 23.0 + i.to_f64() * 1.6 }
+        Mac.point(x - 4.0, y)
+        Mac.curve(x - 2.0, y, x - 1.0, y, x, y + 1.0)
+        Mac.curve(x + 1.0, y - 1.0, x + 3.0, y - 1.0, x + 4.0, y - 1.0)
+        Mac.line(x, y + 2.4)
+        Mac.fill(0x412137, 0)
+    }
+    Mac.gradient(10.0, 50.0, 265.0, 50.0, 0x161224, 0x271931, 0.84, 0.0)
+    Mac.store_art()
+}

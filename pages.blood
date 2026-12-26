@@ -1,0 +1,98 @@
+namespace inlet
+
+priv fn timer_page(mut p: Pen, t: Countdown) needs { Mac } {
+    Mac.arc(97.0, 83.0, 64.0, 6.0, 1.0, 0x362014)
+    Mac.arc(97.0, 83.0, 64.0, 6.0, t.left / t.length, ACCENT)
+    Mac.text(duration(t.left.ceil()), 34.0, 75.0, 126.0, 31.0, 14, WHITE, 1)
+    let state = if t.finished { "Time’s up" } else if t.running() { "Running" } else if t.active() { "Paused" } else { "Minutes" }
+    Mac.text(state, 42.0, 104.0, 110.0, 12.0, 2, ACCENT, 1)
+    let values: Vec<i32> = [5, 10, 25, 45]
+    for i in 0..4 {
+        let n = values[i]
+        let x = 192.0 + i.to_f64() * 62.0
+        p.pill(x, 18.0, 54.0, 29.0, "${n}m", n.to_f64() * 60.0 == t.length, .Choose { minutes: n })
+    }
+    p.symbol(215.0, 82.0, 33.0, "minus", 13.0, WHITE, .Adjust { minutes: -1 }, "Subtract one minute")
+    Mac.text("1 min", 250.0, 82.0, 76.0, 13.5, 2, SOFT, 1)
+    p.symbol(354.0, 82.0, 33.0, "plus", 13.0, WHITE, .Adjust { minutes: 1 }, "Add one minute")
+    p.symbol(412.0, 82.0, 33.0, "arrow.counterclockwise", 14.0, WHITE, .Reset, "Reset timer")
+    let label = if t.running() { "Pause" } else if t.finished { "Start again" } else if t.active() { "Resume" } else { "Start timer" }
+    let hover = p.hit(192.0, 115.0, 240.0, 36.0, .Start, "")
+    Mac.rect(192.0, 115.0, 240.0, 36.0, 18.0, if hover { 0xffb67b } else { ACCENT })
+    Mac.text(label, 192.0, 133.0, 240.0, 14.0, 3, 0x281205, 1)
+}
+
+priv fn month_grid() needs { Mac } {
+    let labels: Vec<str> = ["S", "M", "T", "W", "T", "F", "S"]
+    let first = Mac.date_part(2).to_u64()
+    let days = Mac.date_part(1).to_u64()
+    let current = Mac.date_part(0).to_u64()
+    Mac.text(read_text(3, 0), 26.0, 22.0, 191.0, 16.0, 3, WHITE, 0)
+    for j in 0..7 {
+        Mac.text(labels[j], 22.0 + j.to_f64() * 27.0, 48.0, 27.0, 10.0, 2, DIM, 1)
+    }
+    for i in 1..=days {
+        let slot = first + i - 1
+        let x = 22.0 + (slot % 7).to_f64() * 27.0
+        let y = 70.0 + (slot / 7).to_f64() * 22.0
+        if i == current { Mac.rect(x + 3.0, y - 10.5, 21.0, 21.0, 10.5, ACCENT) }
+        let c = if i == current { 0 } else if slot % 7 == 0 || slot % 7 == 6 { DIM } else { WHITE }
+        Mac.text("$i", x, y, 27.0, 11.5, 6, c, 1)
+    }
+}
+
+priv fn calendar(mut p: Pen, preview: bool) needs { Mac } {
+    month_grid()
+    Mac.rect(227.0, 17.0, 1.0, 164.0, 0.0, 0x2c2c32)
+    Mac.text("Today", 248.0, 22.0, 130.0, 16.0, 3, WHITE, 0)
+    p.symbol(417.0, 22.0, 28.0, "arrow.up.right", 13.0, DIM, .Open { index: -1 }, "Open Calendar")
+    let access: i32 = if preview { 0 } else { Mac.calendar_status() }
+    if access == 0 || access == 1 {
+        Mac.icon("calendar.badge.clock", 267.0, 65.0, 22.0, ACCENT)
+        Mac.text("See today’s events", 248.0, 99.0, 192.0, 14.0, 2, WHITE, 0)
+        Mac.text("Read-only calendar access", 248.0, 119.0, 192.0, 12.0, 1, DIM, 0)
+        p.pill(248.0, 142.0, 178.0, 32.0, if access == 1 { "Calendar permissions" } else { "Connect Calendar" }, true, .Connect)
+    } else if access == 2 {
+        Mac.text("Loading events…", 248.0, 84.0, 180.0, 13.0, 1, DIM, 0)
+    } else if Mac.events() == 0 {
+        Mac.icon("checkmark.circle.fill", 264.0, 72.0, 21.0, GREEN)
+        Mac.text("You’re all caught up", 248.0, 108.0, 185.0, 14.0, 2, WHITE, 0)
+        Mac.text("No more events today", 248.0, 128.0, 186.0, 12.0, 1, DIM, 0)
+    } else {
+        let count = std.num.min(Mac.events(), 3).to_u64()
+        for i in 0..count {
+            let y = 63.0 + i.to_f64() * 49.0
+            let n = i.to_i32()
+            if p.hit(242.0, y - 19.0, 195.0, 46.0, .Open { index: n }, "Open event") {
+                Mac.rect(242.0, y - 19.0, 195.0, 46.0, 9.0, PANEL)
+            }
+            Mac.rect(249.0, y - 11.0, 3.0, 30.0, 1.5, ACCENT)
+            Mac.text(read_text(10, n), 261.0, y - 4.0, 165.0, 13.0, 2, WHITE, 0)
+            Mac.text(read_text(11, n), 261.0, y + 13.0, 165.0, 11.5, 1, DIM, 0)
+        }
+    }
+}
+
+priv fn option_row(mut p: Pen, s: Model, i: i32, name: str, icon: str) needs { Mac } {
+    let y = 23.0 + 32.0 * i.to_f64()
+    let active = !s.prefs.get(i)
+    if p.hit(16.0, y - 15.5, 424.0, 31.0, .Option { index: i }, "") {
+        Mac.rect(16.0, y - 15.5, 424.0, 31.0, 9.0, PANEL)
+    }
+    Mac.icon(icon, 35.0, y, 13.5, SOFT)
+    Mac.text(name, 56.0, y, 310.0, 13.0, 1, WHITE, 0)
+    Mac.rect(394.0, y - 9.0, 33.0, 18.0, 9.0, if active { ACCENT } else { HOVER })
+    Mac.rect(if active { 410.5 } else { 395.5 }, y - 7.5, 15.0, 15.0, 7.5, WHITE)
+}
+
+priv fn options(mut p: Pen, s: Model) needs { Mac } {
+    option_row(mut p, s, 0, "Expand on hover", "cursorarrow")
+    option_row(mut p, s, 1, "Volume and audio devices", "speaker.wave.2.fill")
+    option_row(mut p, s, 2, "Display brightness", "sun.max.fill")
+    option_row(mut p, s, 3, "Power and low battery", "bolt.fill")
+    option_row(mut p, s, 4, "Caps Lock", "capslock.fill")
+    option_row(mut p, s, 5, "Show date and battery when idle", "rectangle.topthird.inset.filled")
+    Mac.rect(25.0, 202.0, 405.0, 1.0, 0.0, 0x25252a)
+    Mac.text("Inlet  1.0", 28.0, 222.0, 135.0, 12.5, 2, DIM, 0)
+    p.pill(331.0, 209.0, 98.0, 26.0, "Quit Inlet", false, .Quit)
+}

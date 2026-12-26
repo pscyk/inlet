@@ -1,0 +1,13 @@
+Package {
+    name: "inlet"
+    version: "1.0.0"
+    entry: "inlet.main"
+    ffi: Ffi {
+        symbols: ["IN*"]
+        macos: Link {
+            c_sources: ["native/Panel.m", "native/Paint.m", "native/Local.m", "native/Sensors.m", "native/Media.m", "native/Calendar.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["AppKit", "Foundation", "CoreGraphics", "QuartzCore", "IOKit", "CoreAudio", "ApplicationServices", "EventKit"]
+        }
+    }
+}

@@ -1,0 +1,67 @@
+namespace inlet
+
+@repr(C)
+@derive(Copy)
+priv struct Event {
+    now: f64 = 0.0
+    x: f64 = -900.0
+    y: f64 = -900.0
+    delta: f64 = 0.0
+    notch: f64 = 209.0
+    bar: f64 = 38.0
+    kind: i32 = 0
+    reduced: i32 = 0
+}
+
+priv extern service Mac {
+    fn start(preview: i32) -> f64 = "INStart"
+    fn poll(wait: f64, mut event: Event) = "INNext"
+    fn stop() = "INStop"
+    fn option(index: i32) -> i32 = "INPref"
+    fn save(index: i32, value: i32) = "INSave"
+    fn chime() = "INChime"
+
+    fn sensors() = "INSensorsRefresh"
+    fn sensor(key: i32) -> f64 = "INSensor"
+    fn volume(value: f64) = "INSetVolume"
+    fn mute() = "INToggleMute"
+    fn refresh_music() = "INMediaRefresh"
+    fn music(key: i32) -> f64 = "INMediaValue"
+    fn control(action: i32, value: f64) = "INMediaAction"
+    fn local_time() = "INLocalTime"
+    fn date_part(index: i32) -> i32 = "INDatePart"
+    fn read(key: i32, index: i32, mut data: [u8]) -> u64 = "INRead"
+    fn calendar_refresh() = "INCalendarRefresh"
+    fn calendar_status() -> i32 = "INCalendarStatus"
+    fn connect() = "INCalendarConnect"
+    fn events() -> i32 = "INCalendarCount"
+    fn calendar_open(index: i32) = "INCalendarOpen"
+
+    fn begin(w: f64, h: f64) = "INBegin"
+    fn store_art() = "INStoreArt"
+    fn end(tip: [u8], path: [u8]) = "INEnd"
+    fn push() = "INPush"
+    fn pop() = "INPop"
+    fn translate(x: f64, y: f64) = "INTranslate"
+    fn opacity(a: f64) = "INOpacity"
+    fn point(x: f64, y: f64) = "INMove"
+    fn line(x: f64, y: f64) = "INLine"
+    fn curve(x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64) = "INCurve"
+    fn fill(rgb: i32, clip: i32) = "INFill"
+    fn rect(x: f64, y: f64, w: f64, h: f64, r: f64, rgb: i32) = "INRect"
+    fn gradient(x1: f64, y1: f64, x2: f64, y2: f64, a: i32, b: i32, start: f64, end: f64) = "INGradient"
+    fn arc(x: f64, y: f64, r: f64, stroke: f64, value: f64, rgb: i32) = "INArc"
+    fn text(value: [u8], x: f64, y: f64, w: f64, size: f64, style: i32, rgb: i32, align: i32) = "INText"
+    fn icon(name: [u8], x: f64, y: f64, size: f64, rgb: i32) = "INIcon"
+    fn image(which: i32, x: f64, y: f64, w: f64, h: f64, r: f64) -> i32 = "INImage"
+}
+
+priv fn bit(value: bool) -> i32 {
+    if value { 1 } else { 0 }
+}
+
+priv fn read_text(key: i32, index: i32) -> str needs { Mac } {
+    let bytes = Vec.filled<u8>(1024, 0)
+    let n = Mac.read(key, index, mut bytes)
+    std.text.from_utf8_slice(bytes[0..n]) ?? ""
+}

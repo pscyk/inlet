@@ -1,0 +1,261 @@
+namespace inlet
+
+@derive(Copy, Eq)
+pub enum Page { Today, Player, Timer, Calendar, Options }
+
+@derive(Copy, Eq)
+pub enum Notice { None, Volume, Light, Power, Output, Caps, Done, Track, Low }
+
+@derive(Copy, Eq)
+pub enum Action {
+    Nothing, Reveal, Close, Pin, Tab { page: Page }, Quit,
+    Media { command: i32 }, Seek, Mute, Volume,
+    Start, Reset, Adjust { minutes: i32 }, Choose { minutes: i32 },
+    Connect, Open { index: i32 }, Option { index: i32 }
+}
+
+@derive(Copy)
+pub struct Prefs {
+    click_only: bool = false
+    silence_audio: bool = false
+    silence_light: bool = false
+    silence_power: bool = false
+    silence_caps: bool = false
+    minimal: bool = false
+}
+
+pub fn Prefs.get(p: Prefs, i: i32) -> bool {
+    match i {
+        0 => p.click_only,
+        1 => p.silence_audio,
+        2 => p.silence_light,
+        3 => p.silence_power,
+        4 => p.silence_caps,
+        _ => p.minimal,
+    }
+}
+
+pub fn Prefs.toggle(mut p: Prefs, i: i32) {
+    match i {
+        0 => p.click_only = !p.click_only,
+        1 => p.silence_audio = !p.silence_audio,
+        2 => p.silence_light = !p.silence_light,
+        3 => p.silence_power = !p.silence_power,
+        4 => p.silence_caps = !p.silence_caps,
+        _ => p.minimal = !p.minimal,
+    }
+}
+
+@derive(Copy)
+pub struct Countdown {
+    length: f64 = 1500.0
+    left: f64 = 1500.0
+    deadline: f64 = 0.0
+    finished: bool = false
+}
+
+pub fn Countdown.running(t: Countdown) -> bool { t.deadline > 0.0 }
+pub fn Countdown.active(t: Countdown) -> bool { t.running() || t.left < t.length }
+pub fn Countdown.set(mut t: Countdown, seconds: f64) {
+    t = Countdown { length: seconds, left: seconds }
+}
+pub fn Countdown.toggle(mut t: Countdown, now: f64) {
+    if t.running() {
+        t.left = (t.deadline - now).max(0.0)
+        t.deadline = 0.0
+    } else {
+        if t.finished || t.left <= 0.0 { t.left = t.length }
+        t.finished = false
+        t.deadline = now + t.left
+    }
+}
+pub fn Countdown.tick(mut t: Countdown, now: f64) -> bool {
+    if !t.running() { return false }
+    t.left = (t.deadline - now).max(0.0)
+    if t.left > 0.0 { return false }
+    t.deadline = 0.0
+    t.finished = true
+    true
+}
+pub fn Countdown.adjust(mut t: Countdown, minutes: i32) {
+    let step = minutes.to_f64() * 60.0
+    if t.active() && !t.finished {
+        let extra = step.clamp(1.0 - t.left, 5999.0 - t.length)
+        t.length += extra
+        t.left += extra
+        if t.running() { t.deadline += extra }
+    } else {
+        let duration = (t.length + step).clamp(60.0, 5940.0)
+        t.set(duration)
+    }
+}
+
+priv fn digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+priv fn duration(seconds: f64) -> str {
+    let s = seconds.clamp(0.0, 359999.0).to_u64()
+    let m = s / 60
+    if m > 99 { "${m / 60}:${digits(m % 60)}:${digits(s % 60)}" } else { "${digits(m)}:${digits(s % 60)}" }
+}
+priv fn percent(value: f64) -> str {
+    "${(value.clamp(0.0, 1.0) * 100.0).round().to_u64()}%"
+}
+
+@derive(Copy)
+pub struct Device {
+    volume: f64 = -1.0
+    muted: f64 = -1.0
+    brightness: f64 = -1.0
+    battery: f64 = -1.0
+    plugged: bool = false
+    charging: bool = false
+    caps: bool = false
+    output: f64 = 0.0
+    headphones: bool = false
+}
+
+priv fn sample() -> Device needs { Mac } {
+    Device {
+        volume: Mac.sensor(0), muted: Mac.sensor(1), brightness: Mac.sensor(2),
+        battery: Mac.sensor(3), plugged: Mac.sensor(4) > 0.0, charging: Mac.sensor(5) > 0.0,
+        caps: Mac.sensor(6) > 0.0, output: Mac.sensor(7), headphones: Mac.sensor(8) > 0.0
+    }
+}
+
+priv fn changed(a: f64, b: f64) -> bool {
+    a >= 0.0 && b >= 0.0 && (a - b).abs() > 0.002
+}
+priv fn change(before: Device, after: Device, prefs: Prefs) -> Notice {
+    if !prefs.silence_audio && after.output != before.output { return .Output }
+    if !prefs.silence_power && after.battery >= 0.0 && before.battery >= 0.0 {
+        if after.plugged != before.plugged { return .Power }
+        if !after.plugged && before.battery > 0.2 && after.battery <= 0.2 { return .Low }
+    }
+    if !prefs.silence_audio && (changed(after.volume, before.volume) || changed(after.muted, before.muted)) { return .Volume }
+    if !prefs.silence_light && changed(after.brightness, before.brightness) { return .Light }
+    if !prefs.silence_caps && after.caps != before.caps { return .Caps }
+    .None
+}
+
+@derive(Copy)
+pub struct Size {
+    w: f64 = 0.0
+    h: f64 = 0.0
+    reveal: f64 = 0.0
+}
+
+priv fn smoothing(value: f64, goal: f64, rate: f64, dt: f64) -> f64 {
+    let diff = (value - goal) * (-rate * dt).exp()
+    if diff.abs() < 0.001 { goal } else { goal + diff }
+}
+
+pub fn Size.follow(mut s: Size, target: Size, seconds: f64, reduced: bool) -> bool {
+    if reduced || s.w == 0.0 {
+        s = target
+        return false
+    }
+    s.w = smoothing(s.w, target.w, 21.0, seconds)
+    s.h = smoothing(s.h, target.h, 19.0, seconds)
+    s.reveal = smoothing(s.reveal, target.reveal, 16.0, seconds)
+    if (s.w - target.w).abs() < 0.35 { s.w = target.w }
+    if (s.h - target.h).abs() < 0.35 { s.h = target.h }
+    s.w != target.w || s.h != target.h || s.reveal != target.reveal
+}
+
+pub struct Model {
+    open: bool = false
+    sticky: bool = false
+    blocked: bool = false
+    entered: f64 = 0.0
+    leave_at: f64 = 0.0
+    swipe: f64 = 0.0
+    swipe_at: f64 = 0.0
+    page: Page = .Today
+    timer: Countdown = Countdown {}
+    prefs: Prefs = Prefs {}
+    device: Device = Device {}
+    notice: Notice = .None
+    until: f64 = 0.0
+    size: Size = Size {}
+    dragging: Action = .Nothing
+    position: f64 = 0.0
+    length: f64 = 0.0
+    playing: bool = false
+    track: str = ""
+    artist: str = ""
+    source: str = ""
+    preview: bool = false
+}
+
+pub fn Model.show(mut s: Model, notice: Notice, now: f64) {
+    if notice == .None || (s.notice == .Done && now < s.until) { return }
+    s.notice = notice
+    s.until = now + match notice {
+        .Done => 5.0,
+        .Power => 2.8,
+        .Track => 2.8,
+        .Output => 2.8,
+        _ => 1.6,
+    }
+}
+
+pub fn Model.close(mut s: Model) {
+    s.open = false
+    s.sticky = false
+    s.blocked = true
+    s.entered = 0.0
+    s.leave_at = 0.0
+    s.dragging = .Nothing
+    if s.page == .Options { s.page = .Today }
+}
+pub fn Model.reveal(mut s: Model, now: f64, hold: f64) {
+    s.open = true
+    s.blocked = false
+    s.leave_at = now + hold
+    if s.notice == .Done { s.page = .Timer }
+    if s.notice == .Track { s.page = .Player }
+    s.notice = .None
+}
+pub fn Model.hover(mut s: Model, e: Event) {
+    let inside = e.x.abs() <= s.size.w / 2.0 && e.y >= -3.0 && e.y <= s.size.h
+    if !inside {
+        s.blocked = false
+        s.entered = 0.0
+        if s.open && !s.sticky && s.dragging == .Nothing && e.now >= s.leave_at { s.close() }
+    } else if s.open {
+        s.leave_at = e.now + 0.32
+    } else if !s.blocked && !s.prefs.click_only {
+        if s.entered == 0.0 { s.entered = e.now }
+        if e.now - s.entered >= 0.14 { s.reveal(e.now, 0.4) }
+    }
+}
+
+pub fn Model.target(s: Model, e: Event) -> Size {
+    if s.open {
+        let extra = match s.page {
+            .Today => 182.0,
+            .Player => 191.0,
+            .Timer => 178.0,
+            .Calendar => 210.0,
+            .Options => 250.0,
+        }
+        return Size { w: 456.0, h: e.bar + extra, reveal: 1.0 }
+    }
+    if s.notice != .None {
+        if e.notch == 0.0 { return Size { w: 320.0, h: 48.0 } }
+        return Size { w: (e.notch + 110.0).max(334.0), h: e.bar + 43.0 }
+    }
+    let base = if e.notch > 0.0 { e.notch } else { 40.0 }
+    let extra = if s.timer.active() { 114.0 } else if !s.track.is_empty() { 80.0 }
+        else if s.prefs.minimal { 0.0 } else { 85.0 }
+    Size { w: (base + extra).max(68.0), h: e.bar }
+}
+
+pub fn Model.cycle(mut s: Model, forward: bool) {
+    s.page = match s.page {
+        .Today => if forward { .Player } else { .Calendar },
+        .Player => if forward { .Timer } else { .Today },
+        .Timer => if forward { .Calendar } else { .Player },
+        .Calendar => if forward { .Today } else { .Timer },
+        .Options => .Today,
+    }
+}
