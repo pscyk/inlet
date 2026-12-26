@@ -4,6 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <mach/mach_time.h>
 #import "Bridge.h"
+#import "Access.h"
 
 extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
@@ -16,12 +17,50 @@ static void *pool;
 static double notch, bar;
 static int pending;
 static double scroll;
-static BOOL previewing;
+static BOOL previewing, primaryOnly;
+static NSPoint actionPoint;
 static NSTrackingArea *tracking;
+static BOOL navigating;
+
+@interface InletPanel : NSPanel
+@end
+@implementation InletPanel
+- (BOOL)canBecomeKeyWindow { return navigating; }
+- (BOOL)canBecomeMainWindow { return NO; }
+- (void)resignKeyWindow {
+    [super resignKeyWindow];
+    navigating = NO;
+    INAccessReset();
+}
+@end
+
+void INKeyboard(int active) {
+    navigating = active;
+    if (navigating) {
+        [panel makeKeyWindow];
+        [panel makeFirstResponder:panel.contentView];
+    } else {
+        INAccessReset();
+        if (panel.keyWindow) [panel resignKeyWindow];
+    }
+}
+void INAccessClick(double x, double y) {
+    actionPoint = [panel convertPointToScreen:NSMakePoint(x, panel.contentView.bounds.size.height - y)];
+    pending = 11;
+}
 
 @interface InletView : NSView
 @end
 @implementation InletView
+- (BOOL)isAccessibilityElement { return YES; }
+- (NSString *)accessibilityLabel { return @"Inlet"; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityGroupRole; }
+- (NSArray *)accessibilityChildren { return INAccessChildren(); }
+- (void)keyDown:(NSEvent *)event {
+    if (event.keyCode == 53) { pending = 12; return; }
+    if (INAccessKey(event)) { if (!pending) pending = 8; return; }
+    [super keyDown:event];
+}
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (void)updateTrackingAreas {
@@ -35,10 +74,12 @@ static NSTrackingArea *tracking;
 - (void)mouseEntered:(NSEvent *)event { pending = 8; }
 - (void)mouseMoved:(NSEvent *)event { pending = 8; }
 - (void)mouseExited:(NSEvent *)event { pending = 8; }
-- (void)mouseDown:(NSEvent *)event { pending = 1; }
-- (void)mouseDragged:(NSEvent *)event { pending = 2; }
-- (void)mouseUp:(NSEvent *)event { pending = 3; }
-- (void)rightMouseDown:(NSEvent *)event { pending = 4; }
+- (void)mouseDown:(NSEvent *)event { actionPoint = [self.window convertPointToScreen:event.locationInWindow];
+    INAccessReset();
+    pending = (event.modifierFlags & NSEventModifierFlagOption) ? 10 : 1; }
+- (void)mouseDragged:(NSEvent *)event { actionPoint = [self.window convertPointToScreen:event.locationInWindow]; pending = 2; }
+- (void)mouseUp:(NSEvent *)event { actionPoint = [self.window convertPointToScreen:event.locationInWindow]; pending = 3; }
+- (void)rightMouseDown:(NSEvent *)event { actionPoint = [self.window convertPointToScreen:event.locationInWindow]; pending = 4; }
 - (void)scrollWheel:(NSEvent *)event {
     if (event.momentumPhase != NSEventPhaseNone) return;
     BOOL horizontal = fabs(event.scrollingDeltaX) > fabs(event.scrollingDeltaY);
@@ -50,7 +91,7 @@ static NSTrackingArea *tracking;
 
 static void chooseScreen(void) {
     screen = NSScreen.screens.firstObject ?: NSScreen.mainScreen;
-    for (NSScreen *display in NSScreen.screens)
+    if (!primaryOnly) for (NSScreen *display in NSScreen.screens)
         if (display.safeAreaInsets.top > 0) { screen = display; break; }
     notch = 0;
     bar = 32;
@@ -92,7 +133,7 @@ double INStart(int preview) {
             name:NSWorkspaceDidWakeNotification object:nil];
         [NSApp finishLaunching];
         chooseScreen();
-        panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,1,1)
+        panel = [[InletPanel alloc] initWithContentRect:NSMakeRect(0,0,1,1)
             styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
             backing:NSBackingStoreBuffered defer:NO];
         panel.title = @"Inlet";
@@ -129,7 +170,7 @@ void INNext(double wait, INEvent *e) {
         [NSApp updateWindows];
         if (end.timeIntervalSinceNow <= 0) break;
     }
-    NSPoint pointer = NSEvent.mouseLocation;
+    NSPoint pointer = ((pending >= 1 && pending <= 4) || pending == 11) ? actionPoint : NSEvent.mouseLocation;
     *e = (INEvent){continuousTime(), pointer.x - NSMidX(screen.frame),
         NSMaxY(screen.frame) - pointer.y - (notch ? 0 : 3), scroll, notch, bar,
         pending, NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion};
@@ -144,22 +185,27 @@ void INPresent(CGImageRef image, double w, double h, NSString *tip) {
     BOOL resize = !NSEqualRects(frame, panel.frame);
     if (resize) [panel setFrame:frame display:NO];
     panel.contentView.layer.contents = (__bridge id)image;
-    if (![panel.contentView.toolTip isEqualToString:tip])
+    if ((tip.length || panel.contentView.toolTip) && ![panel.contentView.toolTip isEqualToString:tip])
         panel.contentView.toolTip = tip.length ? tip : nil;
     if (!panel.visible) [panel orderFrontRegardless];
     if (resize) [panel invalidateShadow];
     [CATransaction commit];
+    INAccessEnd(panel.contentView);
 }
 
+double INNow(void) { return continuousTime(); }
 void INStop(void) {
     [panel orderOut:nil];
     objc_autoreleasePoolPop(pool);
     pool = NULL;
 }
-int INPref(int key) {
-    return [NSUserDefaults.standardUserDefaults boolForKey:[NSString stringWithFormat:@"option%d",key]];
-}
-void INSave(int key, int value) {
-    [NSUserDefaults.standardUserDefaults setBool:value forKey:[NSString stringWithFormat:@"option%d",key]];
-}
 void INChime(void) { [[NSSound soundNamed:@"Glass"] play]; }
+
+void INHaptic(void) {
+    [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternAlignment
+        performanceTime:NSHapticFeedbackPerformanceTimeNow];
+}
+void INSetScreen(int mode) {
+    primaryOnly = mode == 1;
+    if (!previewing) chooseScreen();
+}

@@ -244,7 +244,12 @@ void INMediaAction(int action, double value) {
         return;
     }
     if (action == 4 && (!current || !isfinite(value))) return;
-    if (!app) { if (action != 4) mediaKey(action); return; }
+    // A global media key can control an unrelated player. Only use it when
+    // there was no selected player, never after Quit or denied Automation.
+    if (!app) {
+        if (!current && action != 4) mediaKey(action);
+        return;
+    }
     double position = fmax(0, fmin(value, current.duration));
     revision++;
     dispatch_async(mediaQueue, ^{
@@ -257,7 +262,6 @@ void INMediaAction(int action, double value) {
             sendEvent(target, suite, command, nil, nil);
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!target && action != 4) mediaKey(action);
             nextSample = 0;
             INMediaRefresh();
         });

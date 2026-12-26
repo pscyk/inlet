@@ -77,14 +77,17 @@ static void clearCalendar(EKAuthorizationStatus access) {
     nextRead = nil;
 }
 
-void INCalendarRefresh(void) {
-    if (requesting || fetching) return;
+// The pane can be reopened between refreshes, or while a query is pending.
+// Recheck permission before releasing any cached titles, times or event IDs.
+static BOOL hasAccess(void) {
     EKAuthorizationStatus access = permission();
-    if (access != EKAuthorizationStatusFullAccess) {
-        clearCalendar(access);
-        return;
-    }
-    if (nextRead.timeIntervalSinceNow > 0) return;
+    if (access == EKAuthorizationStatusFullAccess) return YES;
+    clearCalendar(access);
+    return NO;
+}
+
+void INCalendarRefresh(void) {
+    if (requesting || !hasAccess() || fetching || nextRead.timeIntervalSinceNow > 0) return;
     fetching = YES;
     if (!rows) status = Loading;
     nextRead = [NSDate dateWithTimeIntervalSinceNow:60];
@@ -99,11 +102,7 @@ void INCalendarRefresh(void) {
             NSArray *found = appointments([store eventsMatchingPredicate:query], now, tomorrow, calendar.timeZone);
             dispatch_async(dispatch_get_main_queue(), ^{
                 fetching = NO;
-                EKAuthorizationStatus current = permission();
-                if (current != EKAuthorizationStatusFullAccess) {
-                    clearCalendar(current);
-                    return;
-                }
+                if (!hasAccess()) return;
                 rows = found;
                 status = Ready;
                 nextRead = [nextRead earlierDate:tomorrow];
@@ -120,8 +119,8 @@ void INCalendarConnect(void) {
         INCalendarRefresh();
         return;
     }
+    clearCalendar(access);
     if (access == EKAuthorizationStatusDenied || access == EKAuthorizationStatusRestricted) {
-        clearCalendar(access);
         if (access == EKAuthorizationStatusDenied) {
             [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:
                 @"x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"]];
@@ -142,8 +141,11 @@ void INCalendarConnect(void) {
     });
 }
 
-int INCalendarStatus(void) { return status; }
-int INCalendarCount(void) { return (int)rows.count; }
+int INCalendarStatus(void) {
+    if (rows) hasAccess();
+    return status;
+}
+int INCalendarCount(void) { return rows && hasAccess() ? (int)rows.count : 0; }
 static INAppointment *appointment(int index) {
     return index >= 0 && index < INCalendarCount() ? rows[index] : nil;
 }
@@ -173,7 +175,7 @@ void INCalendarOpen(int index) {
     NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
     NSURL *app = [workspace URLForApplicationWithBundleIdentifier:@"com.apple.iCal"];
     if (!app) return;
-    NSURL *link = eventLink(appointment(index == -1 ? 0 : index));
+    NSURL *link = eventLink(appointment(index));
     NSWorkspaceOpenConfiguration *config = [NSWorkspaceOpenConfiguration configuration];
     if (link) {
         [workspace openURLs:@[link] withApplicationAtURL:app configuration:config

@@ -11,39 +11,8 @@ pub enum Action {
     Nothing, Reveal, Close, Pin, Tab { page: Page }, Quit,
     Media { command: i32 }, Seek, Mute, Volume,
     Start, Reset, Adjust { minutes: i32 }, Choose { minutes: i32 },
-    Connect, Open { index: i32 }, Option { index: i32 }
-}
-
-@derive(Copy)
-pub struct Prefs {
-    click_only: bool = false
-    silence_audio: bool = false
-    silence_light: bool = false
-    silence_power: bool = false
-    silence_caps: bool = false
-    minimal: bool = false
-}
-
-pub fn Prefs.get(p: Prefs, i: i32) -> bool {
-    match i {
-        0 => p.click_only,
-        1 => p.silence_audio,
-        2 => p.silence_light,
-        3 => p.silence_power,
-        4 => p.silence_caps,
-        _ => p.minimal,
-    }
-}
-
-pub fn Prefs.toggle(mut p: Prefs, i: i32) {
-    match i {
-        0 => p.click_only = !p.click_only,
-        1 => p.silence_audio = !p.silence_audio,
-        2 => p.silence_light = !p.silence_light,
-        3 => p.silence_power = !p.silence_power,
-        4 => p.silence_caps = !p.silence_caps,
-        _ => p.minimal = !p.minimal,
-    }
+    Connect, Open { index: i32 }, Setting { index: u64, value: i32 }, Section { index: i32 },
+    Login, Import, Export, Restore
 }
 
 @derive(Copy)
@@ -80,7 +49,7 @@ pub fn Countdown.tick(mut t: Countdown, now: f64) -> bool {
 pub fn Countdown.adjust(mut t: Countdown, minutes: i32) {
     let step = minutes.to_f64() * 60.0
     if t.active() && !t.finished {
-        let extra = step.clamp(1.0 - t.left, 5999.0 - t.length)
+        let extra = step.clamp((1.0 - t.left).min(0.0), 5940.0 - t.length)
         t.length += extra
         t.left += extra
         if t.running() { t.deadline += extra }
@@ -125,14 +94,14 @@ priv fn changed(a: f64, b: f64) -> bool {
     a >= 0.0 && b >= 0.0 && (a - b).abs() > 0.002
 }
 priv fn change(before: Device, after: Device, prefs: Prefs) -> Notice {
-    if !prefs.silence_audio && after.output != before.output { return .Output }
-    if !prefs.silence_power && after.battery >= 0.0 && before.battery >= 0.0 {
+    if prefs.on(ROUTE) && after.output != before.output { return .Output }
+    if prefs.on(POWER) && after.battery >= 0.0 && before.battery >= 0.0 {
         if after.plugged != before.plugged { return .Power }
         if !after.plugged && before.battery > 0.2 && after.battery <= 0.2 { return .Low }
     }
-    if !prefs.silence_audio && (changed(after.volume, before.volume) || changed(after.muted, before.muted)) { return .Volume }
-    if !prefs.silence_light && changed(after.brightness, before.brightness) { return .Light }
-    if !prefs.silence_caps && after.caps != before.caps { return .Caps }
+    if prefs.on(VOLUME) && (changed(after.volume, before.volume) || changed(after.muted, before.muted)) { return .Volume }
+    if prefs.on(LIGHT) && changed(after.brightness, before.brightness) { return .Light }
+    if prefs.on(CAPS) && after.caps != before.caps { return .Caps }
     .None
 }
 
@@ -183,6 +152,9 @@ pub struct Model {
     track: str = ""
     artist: str = ""
     source: str = ""
+    section: i32 = 0
+    reset_until: f64 = 0.0
+    settings_hold: f64 = 0.0
     preview: bool = false
 }
 
@@ -211,8 +183,11 @@ pub fn Model.reveal(mut s: Model, now: f64, hold: f64) {
     s.open = true
     s.blocked = false
     s.leave_at = now + hold
-    if s.notice == .Done { s.page = .Timer }
-    if s.notice == .Track { s.page = .Player }
+    s.page = match s.prefs.get(DEFAULT_TAB) {
+        1 => .Today, 2 => .Player, 3 => .Timer, 4 => .Calendar,
+        _ => if s.timer.active() || s.notice == .Done { .Timer }
+            else if s.playing || s.notice == .Track { .Player } else { .Today },
+    }
     s.notice = .None
 }
 pub fn Model.hover(mut s: Model, e: Event) {
@@ -220,12 +195,12 @@ pub fn Model.hover(mut s: Model, e: Event) {
     if !inside {
         s.blocked = false
         s.entered = 0.0
-        if s.open && !s.sticky && s.dragging == .Nothing && e.now >= s.leave_at { s.close() }
+        if s.open && !s.sticky && s.dragging == .Nothing && e.now >= s.leave_at && e.now >= s.settings_hold { s.close() }
     } else if s.open {
-        s.leave_at = e.now + 0.32
-    } else if !s.blocked && !s.prefs.click_only {
+        s.leave_at = e.now + if s.page == .Options { s.prefs.close_delay().max(0.9) } else { s.prefs.close_delay() }
+    } else if !s.blocked && s.prefs.get(HOVER_DELAY) != 3 {
         if s.entered == 0.0 { s.entered = e.now }
-        if e.now - s.entered >= 0.14 { s.reveal(e.now, 0.4) }
+        if e.now - s.entered >= s.prefs.hover_delay() { s.reveal(e.now, 0.4) }
     }
 }
 
@@ -236,9 +211,9 @@ pub fn Model.target(s: Model, e: Event) -> Size {
             .Player => 191.0,
             .Timer => 178.0,
             .Calendar => 210.0,
-            .Options => 250.0,
+            .Options => 310.0,
         }
-        return Size { w: 456.0, h: e.bar + extra, reveal: 1.0 }
+        return Size { w: 456.0 + (e.notch - 210.0).max(0.0), h: e.bar + extra, reveal: 1.0 }
     }
     if s.notice != .None {
         if e.notch == 0.0 { return Size { w: 320.0, h: 48.0 } }
@@ -246,7 +221,7 @@ pub fn Model.target(s: Model, e: Event) -> Size {
     }
     let base = if e.notch > 0.0 { e.notch } else { 40.0 }
     let extra = if s.timer.active() { 114.0 } else if !s.track.is_empty() { 80.0 }
-        else if s.prefs.minimal { 0.0 } else { 85.0 }
+        else { match s.prefs.get(IDLE) { 1 => 116.0, 2 => 0.0, 3 => 118.0, _ => 85.0 } }
     Size { w: (base + extra).max(68.0), h: e.bar }
 }
 

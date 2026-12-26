@@ -3,7 +3,8 @@ namespace inlet
 priv const WHITE: i32 = 0xf7f7f9
 priv const DIM: i32 = 0xa1a1ab
 priv const SOFT: i32 = 0xc1c1c9
-priv const ACCENT: i32 = 0xff995c
+priv const ACCENT: i32 = -1
+priv const SHADE: i32 = -2
 priv const GREEN: i32 = 0x56dd90
 priv const PANEL: i32 = 0x1c1c20
 priv const HOVER: i32 = 0x303034
@@ -16,7 +17,8 @@ pub struct Pen {
     hot: Action = .Nothing
     tip: str = ""
 }
-pub fn Pen.hit(mut p: Pen, x: f64, y: f64, w: f64, h: f64, action: Action, tip: str) -> bool {
+pub fn Pen.hit(mut p: Pen, x: f64, y: f64, w: f64, h: f64, action: Action, tip: str) -> bool needs { Mac } {
+    if action != .Seek && action != .Volume && !tip.is_empty() { Mac.register(tip, x, y, w, h) }
     if p.x >= x && p.x < x + w && p.y >= y && p.y < y + h {
         p.hot = action
         p.tip = tip.clone()
@@ -32,15 +34,15 @@ pub fn Pen.symbol(mut p: Pen, x: f64, y: f64, diameter: f64, icon: str, size: f6
     Mac.icon(icon, x, y, size, color)
 }
 pub fn Pen.pill(mut p: Pen, x: f64, y: f64, w: f64, h: f64, name: str, active: bool, action: Action) needs { Mac } {
-    let hover = p.hit(x, y, w, h, action, "")
-    let bg = if active { 0x492816 } else if hover { HOVER } else { PANEL }
+    let hover = p.hit(x, y, w, h, action, name)
+    let bg = if active { SHADE } else if hover { HOVER } else { PANEL }
     Mac.rect(x, y, w, h, h / 2.0, bg)
     Mac.text(name, x, y + h / 2.0, w, 12.5, 2, if active { ACCENT } else { WHITE }, 1)
 }
 priv fn tab(mut p: Pen, x: f64, y: f64, page: Page, active: Page, icon: str, name: str) needs { Mac } {
     let hover = p.hit(x - 13.5, y - 13.5, 27.0, 27.0, .Tab { page }, name)
     if page == active || hover {
-        Mac.rect(x - 12.5, y - 12.5, 25.0, 25.0, 12.5, if page == active { 0x402415 } else { PANEL })
+        Mac.rect(x - 12.5, y - 12.5, 25.0, 25.0, 12.5, if page == active { SHADE } else { PANEL })
     }
     Mac.icon(icon, x, y, 13.2, if page == active { ACCENT } else { SOFT })
 }
@@ -55,12 +57,17 @@ priv fn battery(d: Device, x: f64, y: f64) needs { Mac } {
         Mac.icon("bolt.fill", x + 10.5, y, 8.0, if d.battery >= 0.65 { 0 } else { WHITE })
     }
 }
-priv fn header(mut p: Pen, s: Model, bar: f64) needs { Mac } {
+priv fn header(mut p: Pen, s: Model, bar: f64, shift: f64) needs { Mac } {
     let y = bar * 0.5 + 1.0
+    Mac.push()
+    Mac.translate(-shift, 0.0)
+    p.x += shift
     tab(mut p, 27.0, y, .Today, s.page, "sun.horizon.fill", "Today")
     tab(mut p, 54.0, y, .Player, s.page, "music.note", "Now Playing")
     tab(mut p, 81.0, y, .Timer, s.page, "timer", "Timer")
     tab(mut p, 108.0, y, .Calendar, s.page, "calendar", "Calendar")
+    Mac.translate(shift * 2.0, 0.0)
+    p.x -= shift * 2.0
     if s.device.battery >= 0.0 {
         Mac.text(percent(s.device.battery), 331.0, y, 35.0, 11.0, 2, SOFT, 2)
         battery(s.device, 370.0, y)
@@ -70,7 +77,9 @@ priv fn header(mut p: Pen, s: Model, bar: f64) needs { Mac } {
     p.symbol(434.0, y, 26.0, if s.page == .Options { "xmark" } else { "gearshape.fill" }, 13.0, SOFT,
         .Tab { page: if s.page == .Options { .Today } else { .Options } },
         if s.page == .Options { "Back to Today" } else { "Settings" })
-    let _close = p.hit(123.0, 0.0, 208.0, bar, .Close, "Collapse")
+    Mac.pop()
+    p.x += shift
+    let _close = p.hit(123.0 - shift, 0.0, 208.0 + shift * 2.0, bar, .Close, "Collapse")
 }
 priv fn wave(x: f64, y: f64, time: f64, moving: bool, color: i32) needs { Mac } {
     for i in 0..5 {
@@ -82,8 +91,8 @@ priv fn wave(x: f64, y: f64, time: f64, moving: bool, color: i32) needs { Mac } 
 }
 priv fn cover(x: f64, y: f64, size: f64, active: bool) needs { Mac } {
     if active && Mac.image(1, x, y, size, size, size * 0.21) == 1 { return }
-    Mac.rect(x, y, size, size, size * 0.23, 0x3a2019)
-    Mac.arc(x + size * 0.5, y + size * 0.5, size * 0.36, size * 0.045, 1.0, 0x63301f)
+    Mac.rect(x, y, size, size, size * 0.23, SHADE)
+    Mac.arc(x + size * 0.5, y + size * 0.5, size * 0.36, size * 0.045, 1.0, ACCENT)
     Mac.icon("music.note", x + size * 0.5, y + size * 0.5, size * 0.39, ACCENT)
 }
 priv fn bar_fill(x: f64, y: f64, w: f64, h: f64, level: f64, color: i32) needs { Mac } {

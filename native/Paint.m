@@ -1,16 +1,23 @@
 // Stateless drawing calls from Blood, in top-left points at Retina scale.
 #import "Bridge.h"
+#import "Access.h"
 #import "Media.h"
-
-extern NSString *INCalendarText(int index, int field);
-extern NSString *INOutputName(void);
 
 static CGContextRef ctx;
 static CGImageRef landscape;
 static double width, height;
+static CGRect ring;
 static NSGraphicsContext *previous;
 static NSMutableDictionary<NSString *, NSImage *> *symbols;
+static int accentColor = 0xff995c, accentShade = 0x462716;
+void INPalette(int accent, int shade) {
+    if (accent != accentColor) [symbols removeAllObjects];
+    accentColor = accent;
+    accentShade = shade;
+}
 static NSColor *color(int rgb) {
+    if (rgb == -1) rgb = accentColor;
+    if (rgb == -2) rgb = accentShade;
     return [NSColor colorWithSRGBRed:(rgb >> 16 & 255)/255. green:(rgb >> 8 & 255)/255.
         blue:(rgb & 255)/255. alpha:1.0];
 }
@@ -19,6 +26,8 @@ static NSString *string(const void *bytes, size_t len) {
 }
 void INBegin(double w, double h) {
     width = w; height = h;
+    INAccessBegin();
+    ring = CGRectZero;
     CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     ctx = CGBitmapContextCreate(NULL, 2*w, 2*h, 8, 0, srgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(srgb);
@@ -39,7 +48,22 @@ void INStoreArt(void) {
     if (landscape) CGImageRelease(landscape);
     landscape = finish();
 }
+void INRegister(const void *label, size_t count, double x, double y, double w, double h) {
+    CGRect frame = CGContextConvertRectToDeviceSpace(ctx, CGRectMake(x,y,w,h));
+    double left = CGRectGetMinX(frame)/2, top = CGRectGetMinY(frame)/2;
+    if (INAccessItem(label,count,left,top,w,h)) ring = CGRectMake(left,top,w,h);
+}
 void INEnd(const void *tip, size_t tlen, const void *path, size_t plen) {
+    if (!CGRectIsEmpty(ring)) {
+        CGContextSaveGState(ctx);
+        CGContextSetStrokeColorWithColor(ctx,NSColor.keyboardFocusIndicatorColor.CGColor);
+        CGContextSetLineWidth(ctx,2);
+        CGPathRef path = CGPathCreateWithRoundedRect(CGRectInset(ring,-0.5,-0.5),8,8,NULL);
+        CGContextAddPath(ctx,path);
+        CGContextStrokePath(ctx);
+        CGPathRelease(path);
+        CGContextRestoreGState(ctx);
+    }
     CGImageRef image = finish();
     if (plen) {
         NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
@@ -97,8 +121,7 @@ void INArc(double x, double y, double radius, double stroke, double fraction, in
     CGContextAddArc(ctx,x,y,radius,-M_PI_2,-M_PI_2+2*M_PI*fraction,0);
     CGContextStrokePath(ctx);
 }
-void INText(const void *bytes, size_t len, double x, double y, double w, double size, int style, int rgb, int align) {
-    if (!len) return;
+static NSFont *inletFont(double size, int style) {
     NSFontWeight weights[] = {NSFontWeightRegular,NSFontWeightMedium,NSFontWeightSemibold,NSFontWeightBold};
     NSFont *font = (style & 4) ? [NSFont monospacedDigitSystemFontOfSize:size weight:weights[style&3]]
                                : [NSFont systemFontOfSize:size weight:weights[style&3]];
@@ -106,6 +129,14 @@ void INText(const void *bytes, size_t len, double x, double y, double w, double 
         NSFontDescriptor *round = [font.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded];
         if (round) font = [NSFont fontWithDescriptor:round size:size] ?: font;
     }
+    return font;
+}
+double INWidth(const void *bytes, size_t len, double size, int style) {
+    return [string(bytes,len) sizeWithAttributes:@{NSFontAttributeName:inletFont(size,style)}].width;
+}
+void INText(const void *bytes, size_t len, double x, double y, double w, double size, int style, int rgb, int align) {
+    if (!len) return;
+    NSFont *font = inletFont(size,style);
     NSMutableParagraphStyle *p = [NSMutableParagraphStyle new];
     p.lineBreakMode = NSLineBreakByTruncatingTail;
     p.alignment = align == 1 ? NSTextAlignmentCenter : (align == 2 ? NSTextAlignmentRight : NSTextAlignmentLeft);

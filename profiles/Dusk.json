@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "settings": {
+    "accent": 0,
+    "landscape": 0,
+    "idle": 0,
+    "hover": 0,
+    "collapseDelay": 0,
+    "defaultPage": 0,
+    "screen": 0,
+    "reduceMotion": 0,
+    "disableScroll": 0,
+    "disableSwipe": 0,
+    "hideVolume": 0,
+    "hideBrightness": 0,
+    "hidePower": 0,
+    "hideCapsLock": 0,
+    "hideTracks": 0,
+    "muteTimer": 0,
+    "disableHaptics": 0,
+    "hideDevices": 0
+  }
+}

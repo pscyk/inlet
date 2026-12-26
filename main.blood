@@ -4,7 +4,7 @@ priv fn preview(dir: str) needs { Mac } {
     let _clock = Mac.start(1)
     defer Mac.stop()
     Mac.local_time()
-    panorama()
+    panorama(0)
     let e = Event { now: 1.0 }
     let s = Model {
         preview: true, open: true,
@@ -21,6 +21,20 @@ priv fn preview(dir: str) needs { Mac } {
         s.size = s.target(e)
         let _a = draw(s, e, "$dir/${names[i]}.png")
     }
+    for index in 1..4 {
+        s.section = index.to_i32()
+        s.prefs.set(SCENE, index.to_i32())
+        s.prefs.set(ACCENT_KEY, index.to_i32() + 1)
+        s.prefs.apply()
+        s.page = .Options
+        s.size = s.target(e)
+        let _sub = draw(s, e, "$dir/settings-$index.png")
+        s.page = .Today
+        s.size = s.target(e)
+        let _skin = draw(s, e, "$dir/scene-$index.png")
+    }
+    s.prefs = Prefs {}
+    s.prefs.apply()
     s.open = false
     s.size = s.target(e)
     let _b = draw(s, e, "$dir/countdown.png")
@@ -55,11 +69,8 @@ priv fn run(smoke: bool) needs { Mac } {
     let start = Mac.start(0)
     defer Mac.stop()
     Mac.local_time()
-    panorama()
-    let s = Model { device: sample() }
-    for i in 0..6 {
-        if Mac.option(i.to_i32()) == 1 { s.prefs.toggle(i.to_i32()) }
-    }
+    let s = Model { device: sample(), prefs: Prefs.load() }
+    s.prefs.apply()
     let e = Event {}
     Mac.poll(0.0, mut e)
     s.size = s.target(e)
@@ -83,7 +94,10 @@ priv fn run(smoke: bool) needs { Mac } {
             e.kind = 0
         } else {
             s.gesture(e)
+            let opened = s.open
             s.hover(e)
+            if s.open && !opened && s.prefs.on(HAPTIC) { Mac.haptic() }
+            if s.open && !opened && s.page == .Calendar { Mac.calendar_refresh() }
         }
         if s.notice != .None && now >= s.until {
             s.notice = .None
@@ -92,7 +106,7 @@ priv fn run(smoke: bool) needs { Mac } {
         if s.timer.tick(now) {
             if s.open { s.page = .Timer }
             else { s.show(.Done, now) }
-            Mac.chime()
+            if s.prefs.on(SOUND) { Mac.chime() }
             dirty = true
         }
         if now >= next_sensor {
@@ -115,6 +129,7 @@ priv fn run(smoke: bool) needs { Mac } {
             if s.open && s.page == .Calendar { Mac.calendar_refresh() }
             next_info = now + 1.0
         }
+        if !s.prefs.on(REDUCE) { e.reduced = 1 }
         let goal = s.target(e)
         let moving = s.size.w != goal.w || s.size.h != goal.h || s.size.reveal != goal.reveal
         let animating = s.size.follow(goal, dt, e.reduced != 0)
@@ -122,12 +137,14 @@ priv fn run(smoke: bool) needs { Mac } {
         if dirty || moving {
             let action = draw(s, e, "")
             next_draw = now + if wave { 0.05 } else if s.timer.running() { 0.2 } else if s.open { 1.0 } else { 30.0 }
-            if e.kind == 1 {
+            if e.kind == 1 || e.kind == 11 {
                 if !s.activate(action, e) { break }
+                if e.kind == 11 && s.open && action != .Pin { s.sticky = true }
                 if s.page == .Calendar && s.open { Mac.calendar_refresh() }
                 force = true
             }
         }
+        if !s.open && (dirty || moving) { Mac.keyboard(0) }
         wait = if force { 0.0 } else if animating { 0.014 } else if wave || smoke { 0.045 }
             else if s.entered > 0.0 && !s.open && !s.blocked { 0.035 }
             else { 0.16 }

@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+temp=$(mktemp -d "${TMPDIR:-/tmp}/inlet-tests.XXXXXXXX")
+cleanup() {
+    if [ -f "$temp/preferences" ]; then unlink "$temp/preferences"; fi
+    rmdir "$temp/home/Library/Preferences" "$temp/home/Library" "$temp/home" "$temp"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+mkdir -p "$temp/home/Library/Preferences"
+clang -fobjc-arc -Wall -Wextra -Werror -mmacosx-version-min=15.0 \
+    -framework AppKit -framework UniformTypeIdentifiers \
+    PreferencesTests.m -o "$temp/preferences"
+CFFIXED_USER_HOME="$temp/home" "$temp/preferences"
