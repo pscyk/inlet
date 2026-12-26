@@ -36,6 +36,7 @@ priv extern service Mac {
     fn sensor(key: i32) -> f64 = "INSensor"
     fn volume(value: f64) = "INSetVolume"
     fn mute() = "INToggleMute"
+    fn music_updates() -> u64 = "INMediaUpdates"
     fn refresh_music() = "INMediaRefresh"
     fn music(key: i32) -> f64 = "INMediaValue"
     fn control(action: i32, value: f64) = "INMediaAction"

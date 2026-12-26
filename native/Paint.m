@@ -160,20 +160,31 @@ void INIcon(const void *bytes, size_t len, double x, double y, double size, int 
     NSRect box = NSMakeRect(round(2*x-s.width)/2,round(2*y-s.height)/2,s.width,s.height);
     [image drawInRect:box fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 }
+// 0 landscape, 1 square cover or app icon, 2 cover backdrop, 3 landscape backdrop.
+// An app icon is useful as a badge, but should never be stretched into art.
 int INImage(int kind, double x, double y, double w, double h, double radius) {
-    NSImage *cover = kind ? INMediaArt() : nil;
-    if (kind && !cover) return 0;
+    NSImage *cover = kind == 2 ? INMediaCover() : kind == 1 ? INMediaArt() : nil;
+    if (kind == 1 && !cover) return 0;
     INPush();
     rounded(x,y,w,h,radius);
     CGContextClip(ctx);
-    if (cover) {
-        double d = MIN(cover.size.width,cover.size.height);
-        NSRect crop = NSMakeRect((cover.size.width-d)/2,(cover.size.height-d)/2,d,d);
+    if (cover && cover.size.width > 0 && cover.size.height > 0) {
+        double scale = MAX(w / cover.size.width,h / cover.size.height);
+        NSRect crop = NSMakeRect((cover.size.width-w/scale)/2, (cover.size.height-h/scale)/2,
+                                  w/scale, h/scale);
         [cover drawInRect:NSMakeRect(x,y,w,h) fromRect:crop operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
     } else if (landscape) {
-        CGContextTranslateCTM(ctx,x,y+h);
+        INPush();
+        double imageH = kind >= 2 ? MAX(h, w * CGImageGetHeight(landscape) / CGImageGetWidth(landscape)) : h;
+        CGContextTranslateCTM(ctx,x,y+(h+imageH)*0.5);
         CGContextScaleCTM(ctx,1,-1);
-        CGContextDrawImage(ctx,CGRectMake(0,0,w,h),landscape);
+        CGContextDrawImage(ctx,CGRectMake(0,0,w,imageH),landscape);
+        INPop();
+    }
+    if (kind >= 2) {
+        // Keep the image bright near the right third. Shade the title and bars.
+        INGradient(x+w*0.40, y, x+w*0.79, y, 0x080711, 0x080711, cover ? 0.79 : 0.48, 0.02);
+        INGradient(x+w*0.76, y, x+w*0.97, y, 0x06050b, 0x06050b, 0, 0.82);
     }
     INPop();
     return 1;

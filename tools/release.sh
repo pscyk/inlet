@@ -1,5 +1,5 @@
 #!/bin/bash
-# Explicit distribution workflow. This sends an app archive to Apple's notary service.
+# Explicit distribution workflow. This sends a signed disk image to Apple's notary service.
 set -euo pipefail
 if [[ $# != 2 || ! -f "$1" || ! -x "$1" || -z "$2" ]]; then
     echo "Usage: $0 EXECUTABLE NEW_OUTPUT_DIRECTORY" >&2
@@ -26,18 +26,23 @@ mkdir -p "$(dirname "$2")"
 parent=$(cd "$(dirname "$2")" && pwd)
 output="$parent/$(basename "$2")"
 stage=$(mktemp -d "$parent/.inlet-release.XXXXXXXX")
-trap 'rm -r "$stage"' EXIT
+trap 'rm -rx "$stage"' EXIT
 app="$stage/Inlet.app"
 "$root/tools/package.sh" --developer-id "$1" "$app"
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 build=$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")
-archive="Inlet-$version-$build-macOS-arm64.zip"
+name="Inlet-$version-$build-macOS-arm64"
+archive="$name.zip"
+image="$name.dmg"
 syspolicy_check notary-submission "$app"
-ditto -c -k --keepParent "$app" "$stage/submission.zip"
+"$root/tools/dmg.sh" "$app" "$stage/$image"
+codesign --sign "$INLET_SIGN_IDENTITY" --timestamp --identifier in.cyks.Inlet.dmg "$stage/$image"
+codesign --verify --strict "$stage/$image"
+hdiutil verify -quiet "$stage/$image"
 
 echo "Submitting Inlet $version ($build) to Apple for notarization."
 result="$stage/result.plist"
-if ! xcrun notarytool submit "$stage/submission.zip" --keychain-profile "$INLET_NOTARY_PROFILE" \
+if ! xcrun notarytool submit "$stage/$image" --keychain-profile "$INLET_NOTARY_PROFILE" \
         --wait --output-format plist > "$result"; then
     cat "$result" >&2
     exit 1
@@ -50,7 +55,13 @@ if [[ "$status" != Accepted ]]; then
     exit 1
 fi
 
-# The ticket attaches to the app. Recreate the archive, then test its extracted contents.
+# Apple issues tickets for the disk image and its nested app in one submission.
+xcrun stapler staple "$stage/$image"
+xcrun stapler validate "$stage/$image"
+codesign --verify --strict "$stage/$image"
+hdiutil verify -quiet "$stage/$image"
+
+# The ZIP carries a separately stapled copy of that same app.
 xcrun stapler staple "$app"
 ditto -c -k --keepParent "$app" "$stage/$archive"
 ditto -x -k "$stage/$archive" "$stage/check"
@@ -58,9 +69,15 @@ unpacked="$stage/check/Inlet.app"
 codesign --verify --deep --strict "$unpacked"
 xcrun stapler validate "$unpacked"
 syspolicy_check distribution "$unpacked"
-(cd "$stage" && shasum -a 256 "$archive" > "$archive.sha256" && shasum -a 256 -c "$archive.sha256")
+(
+    cd "$stage"
+    for file in "$image" "$archive"; do
+        shasum -a 256 "$file" > "$file.sha256"
+        shasum -a 256 -c "$file.sha256"
+    done
+)
 
 # An exclusive mkdir also protects against a second release finishing first.
 mkdir "$output"
-mv "$stage/$archive" "$stage/$archive.sha256" "$output/"
-printf 'Verified %s/%s and its SHA-256 checksum.\n' "$output" "$archive"
+mv "$stage/$image" "$stage/$image.sha256" "$stage/$archive" "$stage/$archive.sha256" "$output/"
+printf 'Verified %s and %s with SHA-256 checksums in %s\n' "$image" "$archive" "$output"

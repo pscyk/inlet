@@ -44,6 +44,36 @@ priv fn preview(dir: str) needs { Mac } {
     s.notice = .Volume
     s.size = s.target(e)
     let _d = draw(s, e, "$dir/volume.png")
+    s.notice = .Light
+    let _light = draw(s, e, "$dir/brightness.png")
+    let alerts: Vec<Notice> = [.Power, .Caps, .Done, .Output, .Track]
+    let alert_names: Vec<str> = ["power", "caps-lock", "complete", "audio", "track"]
+    for j in 0..alerts.len() {
+        s.notice = alerts[j]
+        if s.notice == .Track {
+            s.track = "Sunrise over the inlet"
+            s.artist = "Inlet demo"
+            s.source = "Firefox"
+            s.playing = true
+        }
+        s.size = s.target(e)
+        let _alert = draw(s, e, "$dir/${alert_names[j]}.png")
+    }
+    s.page = .Player
+    s.open = true
+    s.notice = .None
+    s.length = 238.0
+    s.position = 104.0
+    s.size = s.target(e)
+    let _music = draw(s, e, "$dir/now-playing.png")
+    s.prefs.set(BACKDROP, 1)
+    let _scene_player = draw(s, e, "$dir/scene-player.png")
+    s.prefs.set(BACKDROP, 0)
+    s.open = false
+    s.track = ""
+    s.artist = ""
+    s.source = ""
+    s.playing = false
     e.notch = 0.0
     e.bar = 32.0
     s.notice = .Light
@@ -75,10 +105,10 @@ priv fn run(smoke: bool) needs { Mac } {
     Mac.poll(0.0, mut e)
     s.size = s.target(e)
     s.read_player(e.now)
-    if !smoke { s.reveal(start, 4.0) }
     let last = start
     let next_sensor = start
     let next_info = start
+    let media_revision: u64 = 0
     let next_draw = start
     let wait = 0.0
     let force = true
@@ -120,7 +150,12 @@ priv fn run(smoke: bool) needs { Mac } {
             s.device = snapshot
             next_sensor = now + 0.16
         }
-        if now >= next_info {
+        let received = Mac.music_updates()
+        if now >= next_info || received != media_revision {
+            if received != media_revision {
+                dirty = true
+                media_revision = received
+            }
             Mac.local_time()
             let was_playing = s.playing
             let old_track = !s.track.is_empty()
@@ -131,6 +166,11 @@ priv fn run(smoke: bool) needs { Mac } {
         }
         if !s.prefs.on(REDUCE) { e.reduced = 1 }
         let goal = s.target(e)
+        if side_notice(s.notice) && !s.open && s.size.h > e.bar {
+            dirty = true
+            s.size.h = e.bar
+            s.size.reveal = 0.0
+        }
         let moving = s.size.w != goal.w || s.size.h != goal.h || s.size.reveal != goal.reveal
         let animating = s.size.follow(goal, dt, e.reduced != 0)
         let wave = s.playing && e.reduced == 0 && ((s.open && s.page == .Player) || (!s.open && !s.timer.active()))

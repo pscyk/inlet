@@ -2,12 +2,20 @@
 
 A customizable Dynamic Island for Apple Silicon Macs. Hover at the top of your display to see the time, control playback, start a timer or check today's calendar. Move away and the panel folds around the camera. On a display without a notch, it becomes a floating pill.
 
-**0.1.0 preview** · macOS 15 or later · Apple Silicon · English interface
+**0.1.1 preview** · macOS 15 or later · Apple Silicon · English interface
 
 <p>
   <img alt="Inlet showing the clock and playback controls over a dusk landscape" width="460" src="docs/images/today.png">
-  <img alt="Tide landscape with a running timer" width="460" src="docs/images/scene-2.png">
+  <img alt="Inlet playback controls with a black background and animated bars" width="460" src="docs/images/now-playing.png">
 </p>
+
+## Install from a DMG
+
+1. Quit any running copy of Inlet.
+2. Open the disk image and drag **Inlet** onto **Applications**.
+3. Eject the image. Open **Inlet** from Applications.
+
+This preview is ad hoc signed for local testing. Downloaded copies may be blocked by Gatekeeper until a Developer ID signed, notarized release is available.
 
 ## Use the island
 
@@ -22,13 +30,15 @@ Open Inlet.app. It lives at the top of the screen and has no Dock icon. **Right-
 | Scroll vertically on the compact island or Player | Adjust system volume. Disable this in Behavior if needed. |
 | Option-click | Pin the panel and enter keyboard mode. Move between buttons with Tab, Shift-Tab or arrows. Press Return or Space to select. Escape closes the panel. |
 
+Volume, brightness, audio output, battery, Caps Lock and timer alerts stay beside the notch. A newly playing title briefly expands below it with the track and artist. Browsers can also report videos as tracks. Disable these banners in **Alerts** while keeping the compact indicator and manual playback controls.
+
 Select a timer preset, adjust the duration with the minus and plus buttons and start it. The timer includes sleep time. Quitting Inlet ends the timer. The circular arrow resets it.
 
 ## Make it yours
 
 <img alt="Appearance preferences with landscape, color, idle and display selectors" width="460" src="docs/images/settings.png">
 
-- **Appearance** provides four landscapes, six accent colors, four idle layouts and a choice of the notched or main display.
+- **Appearance** provides four landscapes, three music backdrops, six accent colors, four idle layouts and a choice of the notched or main display.
 - **Behavior** controls the opening gesture and delay, closing delay, default tab, swipes, volume scrolling, haptics and motion. The system Reduce Motion preference takes priority.
 - **Alerts** controls volume, brightness, power, audio devices, Caps Lock, new track banners and timer sounds separately.
 - **General** imports and exports preferences, resets defaults with a second confirmation and lets you opt in to opening at login after moving Inlet to Applications.
@@ -40,20 +50,25 @@ Changes take effect immediately. Try the [Quiet](profiles/Quiet.json), [Tide](pr
 Inlet has no account, analytics, remote service or update agent. Settings stay in macOS user defaults. Exported profiles contain only appearance and behavior choices. They cannot grant permissions, register login items, or include event and track details.
 
 - The month grid works without connecting Calendar. **Connect Calendar** asks macOS for full calendar access because EventKit requires that level to read events. Inlet only reads today's remaining events and displays up to three. Revoke access in System Settings → Privacy & Security → Calendars.
-- Music and Spotify can announce track changes locally. When you use a player control, macOS may request Automation access for that player. Permission enables position queries, seeking and available local Music artwork. Without it, a new track or playback change may be needed before information appears. Spotify uses fallback artwork. There is no network artwork fetch.
-- Other apps receive best-effort system playback keys when Music and Spotify are unavailable. macOS may restrict these keys. Other apps do not provide track details to Inlet. The animated bars indicate playback and do not record or analyze audio.
+- **Now Playing** reads the current macOS media session, including YouTube in Firefox and other browsers that publish metadata. The app uses the title, artist, playback state, position and cover supplied by that session. The artwork or player icon stays on the left and the animated bars stay on the right. Both the banner and player default to pure black. Choose **Appearance → Music backdrop** to use your landscape or the cover as a background. Cover mode uses your landscape when artwork is missing. The animated bars indicate playback without recording audio. Inlet does not inspect browser tabs or history. Playback actions and seeking depend on what the player supports.
+- The app bundles [MediaRemote Adapter 0.9.1](https://github.com/ungive/mediaremote-adapter/tree/ca788dc4375c50433e64c7891a8002eda2018a3d) under its BSD 3-Clause license. It uses the system Perl executable and a private macOS media API. An OS update may affect support. The full license is included in the app resources.
+- When the system session is unavailable, Music and Spotify can announce tracks locally. Their fallback controls may request Automation access. Other players have best-effort system media keys. No separate player extension is required.
 - Brightness alerts rely on an optional private display API. Unsupported output devices may have no adjustable system volume. System overlays may still appear alongside Inlet. It does not suppress macOS controls, operate on the lock screen or mirror third-party Live Activities.
 
 ## Build from source
 
-Install Xcode Command Line Tools and [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22) with its matching standard library. Make sure `blood --version` resolves to that version. Run these commands inside a feature worktree.
+Install Xcode Command Line Tools, CMake and [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22) with its matching standard library. Make sure `blood --version` resolves to that version. Run these commands inside a feature worktree.
 
 ```sh
 make verify
-open build/Inlet.app
+open .build/Inlet.app
 ```
 
-`make verify` runs the Blood tests, isolated native settings tests, checks, lint, strict native compilation, release build, local packaging, preview rendering and signature verification. `make app` builds just the local app. `make smoke` briefly exercises the actual panel on your desktop without issuing playback or volume commands.
+The first package build fetches the pinned media adapter source archive and checks its SHA-256 digest before compiling. Subsequent builds reuse the local archive. Users installing the DMG do not need CMake or Blood.
+
+`make dmg` creates a drag-to-Applications installer at `.build/Inlet.dmg` and verifies it on a fresh read-only mount. Use `make dmg DMG=.build/Inlet-next.dmg` to keep a previous image.
+
+`make verify` runs the Blood tests, isolated native settings and playback tests, checks, lint, strict native compilation, release build, local packaging, preview rendering and signature verification. `make app` builds just the local app. `make smoke` briefly exercises the actual panel on your desktop without issuing playback or volume commands.
 
 The local build is ad hoc signed for development. Follow [the distribution guide](docs/release.md) to prepare a Developer ID signed, notarized download. No publishing or notarization happens during a local build.
 

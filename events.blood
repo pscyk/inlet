@@ -83,7 +83,7 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
         .Restore => {
             if e.now < s.reset_until {
                 s.prefs = Prefs {}
-                for i in 0..18 { Mac.save(key(i), 0) }
+                for i in 0..OPTION_COUNT { Mac.save(key(i), 0) }
                 s.prefs.apply()
                 s.reset_until = 0.0
             } else { s.reset_until = e.now + 4.0 }

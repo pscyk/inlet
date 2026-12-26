@@ -22,9 +22,10 @@ priv fn choices(mut p: Pen, s: Model, index: u64, y: f64, label: str, names: Vec
 }
 
 priv fn appearance(mut p: Pen, s: Model) needs { Mac } {
-    let _preview = Mac.image(0, 22.0, 48.0, 412.0, 69.0, 12.0)
-    Mac.text(read_text(0, 0), 38.0, 80.0, 170.0, 27.0, 11, WHITE, 0)
-    choices(mut p, s, SCENE, 140.0, "Landscape", ["Dusk", "Lilac", "Tide", "Stone"])
+    let _preview = Mac.image(0, 22.0, 43.0, 412.0, 53.0, 12.0)
+    Mac.text(read_text(0, 0), 38.0, 69.0, 170.0, 25.0, 11, WHITE, 0)
+    choices(mut p, s, SCENE, 113.0, "Landscape", ["Dusk", "Lilac", "Tide", "Stone"])
+    choices(mut p, s, BACKDROP, 144.0, "Music backdrop", ["Black", "Scene", "Cover"])
     Mac.text("Accent color", 25.0, 177.0, 136.0, 13.0, 1, WHITE, 0)
     let names: Vec<str> = ["Apricot", "Rose", "Iris", "Sky", "Mint", "Silver"]
     for j in 0..6 {

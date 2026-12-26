@@ -1,8 +1,8 @@
 # Settings reference
 
-Right-click the island, select **General**, then **Export**. Edit a copy of the file or start with a profile in `profiles/`. Importing a valid file replaces all 18 portable settings immediately. Invalid files leave the previous state intact.
+Right-click the island, select **General**, then **Export**. Edit a copy of the file or start with a profile in `profiles/`. Importing a valid file replaces all 19 portable settings immediately. Invalid files leave the previous state intact.
 
-Version 1 files have exactly two top-level fields. The integer `version` is 1. The object `settings` contains all the keys below with integer values. The maximum size is 64 KiB. Extra fields, boolean values, decimal numbers and unknown versions are rejected.
+Version 2 files have exactly two top-level fields. The integer `version` is 2. Version 1 exports from 0.1.0 also import, with a black music backdrop. The object `settings` contains all the keys below with integer values. The maximum size is 64 KiB. Extra fields, boolean values, decimal numbers and unknown versions are rejected.
 
 Defaults are zero for every field. Use **Reset defaults** and then **Confirm reset** within four seconds to restore them. Login preferences and macOS permissions are managed separately.
 
@@ -12,6 +12,7 @@ Defaults are zero for every field. Use **Reset defaults** and then **Confirm res
 | --- | --- |
 | `accent` | Apricot, Rose, Iris, Sky, Mint, Silver |
 | `landscape` | Dusk, Lilac, Tide, Stone |
+| `musicBackdrop` | Pure black, selected landscape, album cover with a landscape fallback |
 | `idle` | Day and battery, time and weekday, minimal, power percentage |
 | `hover` | 140 ms, 320 ms, 650 ms, click only |
 | `collapseDelay` | 320 ms, 750 ms, 1800 ms. The settings panel allows at least 900 ms. |

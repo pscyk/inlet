@@ -29,7 +29,9 @@ priv fn silhouette(w: f64, h: f64, shoulder: f64, reveal: f64) needs { Mac } {
 
 priv fn compact(s: Model, e: Event, w: f64) needs { Mac } {
     let y = e.bar * 0.5
-    if s.timer.active() {
+    if side_notice(s.notice) {
+        indicator(s, e, w, y)
+    } else if s.timer.active() {
         let t = s.timer
         Mac.arc(22.0, y, 9.0, 2.5, 1.0, SHADE)
         Mac.arc(22.0, y, 9.0, 2.5, t.left / t.length, ACCENT)
@@ -53,45 +55,49 @@ priv fn compact(s: Model, e: Event, w: f64) needs { Mac } {
     }
 }
 
-priv fn notice_body(s: Model, y: f64, w: f64) needs { Mac } {
+priv fn indicator(s: Model, e: Event, w: f64, y: f64) needs { Mac } {
     let d = s.device
     let n = s.notice
+    let wing = ((w - e.notch) * 0.5).max(0.0)
+    if wing < 30.0 { return }
     if n == .Volume || n == .Light {
-        let level = if n == .Light { d.brightness } else if d.muted > 0.0 { 0.0 } else { d.volume }
-        Mac.icon(if n == .Volume { speaker(d) } else { "sun.max.fill" }, 30.0, y, 16.0, WHITE)
-        bar_fill(56.0, y, w - 127.0, 6.0, level, WHITE)
-        Mac.text(if level < 0.0 { "Mute" } else { percent(level) }, w - 64.0, y, 44.0, 13.0, 6, WHITE, 2)
-    } else if n == .Track {
-        cover(17.0, y - 14.0, 28.0, true)
-        Mac.text(s.track, 55.0, y - 7.5, w - 107.0, 13.0, 2, WHITE, 0)
-        Mac.text(s.artist, 55.0, y + 8.0, w - 107.0, 11.0, 1, DIM, 0)
-        Mac.icon("music.note", w - 27.0, y, 14.0, ACCENT)
-    } else {
-        let color = if n == .Low { 0xff695e } else if n == .Power && d.plugged { GREEN } else { ACCENT }
-        let icon = match n {
-            .Done => "timer",
-            .Output => if d.headphones { "headphones" } else { "hifispeaker.fill" },
-            .Caps => "capslock.fill",
-            .Low => "battery.25percent",
-            _ => if d.plugged { "bolt.fill" } else { "powerplug.fill" },
+        let audio = n == .Volume
+        let level = if !audio { d.brightness } else if d.muted > 0.0 { 0.0 } else { d.volume }
+        Mac.icon(if audio { speaker(d) } else { "sun.max.fill" }, if e.notch > 0.0 { wing / 2.0 } else { 21.0 }, y, 14.0, WHITE)
+        if e.notch == 0.0 && w > 114.0 { bar_fill(42.0, y, w - 103.0, 4.0, level, WHITE) }
+        if wing >= 48.0 {
+            Mac.text(if level < 0.0 { "Mute" } else { percent(level) }, w - 55.0, y, 43.0, 12.5, 6, WHITE, 2)
         }
-        let label = match n {
-            .Done => "Time’s up",
-            .Output => read_text(9, 0),
-            .Caps => "Caps Lock",
-            .Low => "Low battery",
-            _ => if d.charging { "Charging" } else if d.plugged { "Power connected" } else { "On battery" },
-        }
-        let detail = match n {
-            .Done => duration(s.timer.length),
-            .Output => "Audio",
-            .Caps => if d.caps { "On" } else { "Off" },
-            _ => percent(d.battery),
-        }
-        Mac.icon(icon, 29.0, y, 16.0, color)
-        Mac.text(label, 51.0, y, w - 138.0, 14.0, 2, WHITE, 0)
-        Mac.text(detail, w - 87.0, y, 65.0, 13.0, 6, color, 2)
+        return
     }
+    let color = if n == .Low { 0xff695e } else if n == .Power && d.plugged { GREEN } else { ACCENT }
+    let icon = match n {
+        .Done => "timer",
+        .Output => if d.headphones { "headphones" } else { "hifispeaker.fill" },
+        .Caps => if d.caps { "capslock.fill" } else { "capslock" },
+        .Low => "battery.25percent",
+        _ => if d.plugged { "bolt.fill" } else { "powerplug.fill" },
+    }
+    let detail = match n {
+        .Done => "Time’s up",
+        .Output => if s.preview { "Headphones" } else { read_text(9, 0) },
+        .Caps => if d.caps { "On" } else { "Off" },
+        _ => percent(d.battery),
+    }
+    Mac.icon(icon, if n == .Output { 26.0 } else { wing * 0.5 }, y, 14.0, color)
+    if n == .Output && wing >= 88.0 { Mac.text("Audio", 42.0, y, 44.0, 12.0, 2, SOFT, 0) }
+    if wing >= 48.0 {
+        Mac.text(detail, w - wing + 4.0, y, wing - 15.0, 12.0, 2, color, 2)
+    }
+}
+
+priv fn track_banner(s: Model, y: f64, w: f64) needs { Mac } {
+    let detail = if s.artist.is_empty() { s.source.clone() }
+        else if s.source.is_empty() { s.artist.clone() } else { "${s.artist}  ·  ${s.source}" }
+    music_backdrop(s, 10.0, y - 30.0, w - 20.0, 60.0, 13.0)
+    cover(21.0, y - 19.0, 38.0, true)
+    Mac.text(s.track, 70.0, y - 9.0, w - 144.0, 14.0, 3, WHITE, 0)
+    Mac.text(detail, 70.0, y + 10.0, w - 144.0, 12.0, 1, 0xe6e4eb, 0)
 }
 
 priv fn draw(s: Model, e: Event, path: str) -> Action needs { Mac } {
@@ -107,10 +113,14 @@ priv fn draw(s: Model, e: Event, path: str) -> Action needs { Mac } {
     if fade < 0.5 {
         Mac.push()
         Mac.opacity(1.0 - 2.0 * fade)
-        if e.notch > 0.0 || s.notice == .None { compact(s, e, w) }
-        if s.notice != .None {
-            let y = if e.notch > 0.0 { e.bar + 16.0 } else { h / 2.0 }
-            notice_body(s, y, w)
+        if s.notice != .Track { compact(s, e, w) }
+        else if e.notch > 0.0 {
+            Mac.icon("music.note", 22.0, e.bar * 0.5, 12.0, ACCENT)
+            wave(w - 32.0, e.bar * 0.5, e.now, s.playing && e.reduced == 0, ACCENT)
+        }
+        if s.notice == .Track {
+            let y = if e.notch > 0.0 { e.bar + 32.0 } else { h / 2.0 }
+            track_banner(s, y, w)
         }
         Mac.pop()
         Mac.register("Open Inlet", 0.0, 0.0, w, h)

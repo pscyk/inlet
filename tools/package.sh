@@ -47,7 +47,7 @@ cleanup() {
 }
 trap cleanup EXIT
 app="$stage/Inlet.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$stage/Inlet.iconset"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks" "$stage/Inlet.iconset"
 install -m 755 "$1" "$app/Contents/MacOS/Inlet"
 install -m 644 "$root/Info.plist" "$app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
@@ -56,19 +56,33 @@ plutil -lint -s "$app/Contents/Info.plist"
 xcrun clang -fobjc-arc -O2 -framework AppKit "$root/tools/icon.m" -o "$stage/icon"
 "$stage/icon" "$stage/Inlet.iconset"
 iconutil -c icns "$stage/Inlet.iconset" -o "$app/Contents/Resources/Inlet.icns"
-if $developer_id; then
-    codesign --force --sign "$INLET_SIGN_IDENTITY" --options runtime --timestamp \
-        --entitlements "$root/tools/release.entitlements" "$app"
-    # Check both Developer ID certificate extensions and the expected team (Apple TN3127).
-    requirement='anchor apple generic and identifier "in.cyks.Inlet"'
-    requirement+=' and certificate 1[field.1.2.840.113635.100.6.2.6] exists'
-    requirement+=' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
-    requirement+=" and certificate leaf[subject.OU] = \"$team\""
-    codesign --verify --strict --test-requirement "=$requirement" "$app"
-else
-    codesign --force --sign - --timestamp=none "$app"
-    codesign --verify --strict "$app"
-fi
+
+adapter=$("$root/tools/media-adapter.sh")
+framework="$app/Contents/Frameworks/MediaRemoteAdapter.framework"
+ditto --norsrc "$adapter/build/MediaRemoteAdapter.framework" "$framework"
+install -m 644 "$adapter/source/bin/mediaremote-adapter.pl" "$app/Contents/Resources/"
+install -m 644 "$adapter/source/LICENSE" "$app/Contents/Resources/mediaremote-adapter.LICENSE"
+
+sign_and_verify() {
+    local bundle=$1 identifier=$2 requirement
+    shift 2
+    if $developer_id; then
+        codesign --force --sign "$INLET_SIGN_IDENTITY" --options runtime --timestamp "$@" "$bundle"
+        # Check both Developer ID certificate extensions and the expected team (Apple TN3127).
+        requirement="anchor apple generic and identifier \"$identifier\""
+        requirement+=' and certificate 1[field.1.2.840.113635.100.6.2.6] exists'
+        requirement+=' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+        requirement+=" and certificate leaf[subject.OU] = \"$team\""
+        codesign --verify --strict --test-requirement "=$requirement" "$bundle"
+    else
+        codesign --force --sign - --timestamp=none "$bundle"
+        codesign --verify --strict "$bundle"
+    fi
+}
+# Sign nested code first. Only the app receives the Automation entitlement.
+sign_and_verify "$framework" com.vandenbe.MediaRemoteAdapter
+sign_and_verify "$app" in.cyks.Inlet --entitlements "$root/tools/release.entitlements"
+codesign --verify --strict --deep "$app"
 
 if [[ -d "$target" ]]; then
     mv "$target" "$stage/previous.app"

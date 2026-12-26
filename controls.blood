@@ -89,6 +89,15 @@ priv fn wave(x: f64, y: f64, time: f64, moving: bool, color: i32) needs { Mac } 
         Mac.rect(x + k * 4.0, y - h / 2.0, 2.4, h, 1.2, color)
     }
 }
+// The foreground cover and animated bars remain visible in every mode.
+priv fn music_backdrop(s: Model, x: f64, y: f64, w: f64, h: f64, r: f64) needs { Mac } {
+    let choice = s.prefs.get(BACKDROP)
+    if choice == 0 {
+        Mac.rect(x, y, w, h, r, 0x000000)
+    } else {
+        let _image = Mac.image(if choice == 1 { 3 } else { 2 }, x, y, w, h, r)
+    }
+}
 priv fn cover(x: f64, y: f64, size: f64, active: bool) needs { Mac } {
     if active && Mac.image(1, x, y, size, size, size * 0.21) == 1 { return }
     Mac.rect(x, y, size, size, size * 0.23, SHADE)

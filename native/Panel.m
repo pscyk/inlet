@@ -9,7 +9,7 @@
 extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
 extern void INSensorsStart(void);
-extern void INMediaStart(void);
+#import "Media.h"
 
 static NSPanel *panel;
 static NSScreen *screen;
@@ -139,7 +139,7 @@ double INStart(int preview) {
         panel.title = @"Inlet";
         panel.backgroundColor = NSColor.clearColor;
         panel.opaque = NO;
-        panel.hasShadow = YES;
+        panel.hasShadow = NO;
         panel.hidesOnDeactivate = NO;
         panel.acceptsMouseMovedEvents = YES;
         panel.releasedWhenClosed = NO;
@@ -195,6 +195,7 @@ void INPresent(CGImageRef image, double w, double h, NSString *tip) {
 
 double INNow(void) { return continuousTime(); }
 void INStop(void) {
+    INMediaStop();
     [panel orderOut:nil];
     objc_autoreleasePoolPop(pool);
     pool = NULL;

@@ -65,6 +65,12 @@ priv fn duration(seconds: f64) -> str {
     let m = s / 60
     if m > 99 { "${m / 60}:${digits(m % 60)}:${digits(s % 60)}" } else { "${digits(m)}:${digits(s % 60)}" }
 }
+priv fn media_time(seconds: f64, length: f64) -> str {
+    if length < 3600.0 && seconds < 3600.0 { return duration(seconds) }
+    let s = seconds.clamp(0.0, 359999.0).to_u64()
+    "${s / 3600}:${digits((s / 60) % 60)}:${digits(s % 60)}"
+}
+
 priv fn percent(value: f64) -> str {
     "${(value.clamp(0.0, 1.0) * 100.0).round().to_u64()}%"
 }
@@ -89,6 +95,8 @@ priv fn sample() -> Device needs { Mac } {
         caps: Mac.sensor(6) > 0.0, output: Mac.sensor(7), headphones: Mac.sensor(8) > 0.0
     }
 }
+
+priv fn side_notice(n: Notice) -> bool { n != .None && n != .Track }
 
 priv fn changed(a: f64, b: f64) -> bool {
     a >= 0.0 && b >= 0.0 && (a - b).abs() > 0.002
@@ -215,9 +223,21 @@ pub fn Model.target(s: Model, e: Event) -> Size {
         }
         return Size { w: 456.0 + (e.notch - 210.0).max(0.0), h: e.bar + extra, reveal: 1.0 }
     }
-    if s.notice != .None {
-        if e.notch == 0.0 { return Size { w: 320.0, h: 48.0 } }
-        return Size { w: (e.notch + 110.0).max(334.0), h: e.bar + 43.0 }
+    // Only new music earns a banner. Other alerts stay entirely above
+    // Tahoe's system overlays, even when replacing a visible track title.
+    if side_notice(s.notice) {
+        let extra = match s.notice {
+            .Output => 196.0,
+            .Done => 144.0,
+            .Low => 132.0,
+            _ => 118.0,
+        }
+        let width = if e.notch > 0.0 { e.notch + extra } else { extra.max(182.0) }
+        return Size { w: width, h: e.bar }
+    }
+    if s.notice == .Track {
+        if e.notch == 0.0 { return Size { w: 372.0, h: 80.0 } }
+        return Size { w: (e.notch + 152.0).max(386.0), h: e.bar + 72.0 }
     }
     let base = if e.notch > 0.0 { e.notch } else { 40.0 }
     let extra = if s.timer.active() { 114.0 } else if !s.track.is_empty() { 80.0 }

@@ -14,7 +14,7 @@ static NSDictionary<NSString *, NSNumber *> *limits(void) {
             @"reduceMotion": @1, @"disableScroll": @1, @"disableSwipe": @1,
             @"hideVolume": @1, @"hideBrightness": @1, @"hidePower": @1,
             @"hideCapsLock": @1, @"hideTracks": @1, @"muteTimer": @1,
-            @"disableHaptics": @1, @"hideDevices": @1
+            @"disableHaptics": @1, @"hideDevices": @1, @"musicBackdrop": @2
         };
     });
     return keys;
@@ -51,7 +51,7 @@ static NSData *settingsData(void) {
         const char *bytes = key.UTF8String;
         options[key] = @(INSetting(bytes, strlen(bytes), 0));
     }
-    return [NSJSONSerialization dataWithJSONObject:@{@"version": @1, @"settings": options}
+    return [NSJSONSerialization dataWithJSONObject:@{@"version": @2, @"settings": options}
         options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:nil];
 }
 
@@ -59,9 +59,16 @@ static BOOL applySettings(NSData *data) {
     if (!data.length || data.length > 65536) return NO;
     NSDictionary *file = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
     if (![file isKindOfClass:NSDictionary.class] || file.count != 2 ||
-        !validInteger(file[@"version"], @1) || [file[@"version"] intValue] != 1) return NO;
+        !validInteger(file[@"version"], @2) || [file[@"version"] intValue] < 1) return NO;
     NSDictionary *options = file[@"settings"];
-    if (![options isKindOfClass:NSDictionary.class] || options.count != limits().count) return NO;
+    if (![options isKindOfClass:NSDictionary.class]) return NO;
+    if ([file[@"version"] intValue] == 1) {
+        if (options[@"musicBackdrop"]) return NO;
+        NSMutableDictionary *upgraded = options.mutableCopy;
+        upgraded[@"musicBackdrop"] = @0;
+        options = upgraded;
+    }
+    if (options.count != limits().count) return NO;
     // Validate the complete snapshot before changing any stored value.
     for (NSString *key in options) if (!validInteger(options[key], limits()[key])) return NO;
     for (NSString *key in options) {

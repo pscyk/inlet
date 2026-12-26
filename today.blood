@@ -31,16 +31,20 @@ priv fn today(mut p: Pen, s: Model) needs { Mac } {
 
 priv fn player(mut p: Pen, s: Model, e: Event) needs { Mac } {
     let empty = s.track.is_empty()
-    let hover = p.hit(20.0, 6.0, 362.0, 70.0, .Media { command: 5 }, "Open player")
-    cover(22.0, 9.0, 66.0, !empty)
-    Mac.text(if empty { "Now Playing" } else { s.track }, 104.0, 30.0, 272.0, 18.0, 3, if hover { ACCENT } else { WHITE }, 0)
-    Mac.text(if empty { "Open Music  ↗" } else if s.artist.is_empty() { s.source } else { s.artist }, 105.0, 54.0, 253.0, 13.5, 1, DIM, 0)
-    wave(398.0, 42.0, e.now, s.playing && e.reduced == 0, ACCENT)
+    let tip = if empty { "Open Music" } else { "${s.track}  ·  ${s.source}" }
+    let hover = p.hit(20.0, 6.0, 362.0, 70.0, .Media { command: 5 }, tip)
+    music_backdrop(s, 16.0, 4.0, 424.0, 76.0, 16.0)
+    cover(28.0, 15.0, 54.0, !empty)
+    Mac.text(if empty { "Now Playing" } else { s.track }, 95.0, 31.0, 242.0, 17.5, 3, if hover { ACCENT } else { WHITE }, 0)
+    let detail = if empty { "Open Music  ↗" } else if s.artist.is_empty() { s.source.clone() }
+        else { "${s.artist}  ·  ${s.source}" }
+    Mac.text(detail, 96.0, 54.0, 241.0, 13.0, 1, 0xe6e4eb, 0)
+    wave(402.0, 42.0, e.now, s.playing && e.reduced == 0, ACCENT)
     let seek = s.length > 0.0 && p.hit(24.0, 83.0, 408.0, 22.0, .Seek, "Seek")
     let ratio = if s.length > 0.0 { s.position / s.length } else { 0.0 }
     bar_fill(24.0, 94.0, 408.0, if seek { 7.0 } else { 4.5 }, ratio, if seek { ACCENT } else { SOFT })
-    Mac.text(if empty { "–:––" } else { duration(s.position) }, 24.0, 110.0, 90.0, 11.0, 5, DIM, 0)
-    Mac.text(if s.length == 0.0 { "–:––" } else { duration(s.length) }, 342.0, 110.0, 90.0, 11.0, 5, DIM, 2)
+    Mac.text(if empty { "–:––" } else { media_time(s.position, s.length) }, 24.0, 110.0, 90.0, 11.0, 5, DIM, 0)
+    Mac.text(if s.length == 0.0 { "–:––" } else { media_time(s.length, s.length) }, 342.0, 110.0, 90.0, 11.0, 5, DIM, 2)
     transport(mut p, s, 100.0, 147.0, 56.0, 44.0)
     if s.device.volume >= 0.0 {
         p.symbol(240.0, 147.0, 34.0, speaker(s.device), 15.5, WHITE, .Mute, "Mute or unmute")

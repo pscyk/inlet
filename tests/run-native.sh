@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 temp=$(mktemp -d "${TMPDIR:-/tmp}/inlet-tests.XXXXXXXX")
 cleanup() {
     if [ -f "$temp/preferences" ]; then unlink "$temp/preferences"; fi
+    if [ -f "$temp/media" ]; then unlink "$temp/media"; fi
     rmdir "$temp/home/Library/Preferences" "$temp/home/Library" "$temp/home" "$temp"
 }
 trap cleanup EXIT
@@ -13,3 +14,7 @@ clang -fobjc-arc -Wall -Wextra -Werror -mmacosx-version-min=15.0 \
     -framework AppKit -framework UniformTypeIdentifiers \
     PreferencesTests.m -o "$temp/preferences"
 CFFIXED_USER_HOME="$temp/home" "$temp/preferences"
+clang -fobjc-arc -Wall -Wextra -Werror -mmacosx-version-min=15.0 \
+    -framework AppKit -framework CoreServices -framework ApplicationServices \
+    MediaTests.m -o "$temp/media"
+CFFIXED_USER_HOME="$temp/home" "$temp/media"

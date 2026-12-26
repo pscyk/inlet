@@ -87,7 +87,7 @@ static NSData *json(id object) {
 }
 
 static void testSnapshots(void) {
-    assert(limits().count == 18);
+    assert(limits().count == 19);
     assert(INSetting("accent", 6, 99) == 99);
     NSData *empty = settingsData();
     INSetSetting("accent", 6, 5);
@@ -131,8 +131,13 @@ static void testSnapshots(void) {
     [options removeObjectForKey:@"login"];
     assert(!applySettings(json(config)));
     options[@"accent"] = @0;
-    config[@"version"] = @2;
+    config[@"version"] = @3;
     assert(!applySettings(json(config)));
+    config[@"version"] = @1;
+    assert(!applySettings(json(config)));
+    [options removeObjectForKey:@"musicBackdrop"];
+    assert(applySettings(json(config)) && INSetting("musicBackdrop", 13, -1) == 0);
+    assert(applySettings(original));
     config[@"version"] = @YES;
     assert(!applySettings(json(config)));
     assert(!applySettings(json(@[])) && !applySettings(json(@{})));
