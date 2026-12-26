@@ -1,0 +1,129 @@
+namespace inlet
+
+// A small panoramic illustration. Cache once at launch and composite it
+// underneath the live clock, so animation frames never redraw the ridges.
+priv fn noise(x: f64) -> f64 {
+    let value = (x * 132.317 + 5.54).sin() * 5472.391
+    value - value.floor()
+}
+
+priv fn ridge(x0: f64, y0: f64, x1: f64, y1: f64, roughness: f64, seed: f64) needs { Mac } {
+    for i in 1..=36 {
+        let t = i.to_f64() / 36.0
+        let u = t * 5.0 + seed
+        let texture = u.sin() + 0.46 * (u * 3.8).sin() + 0.31 * (u * 11.0).cos() + 0.5 * (noise(u) - 0.5)
+        Mac.line(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + texture * roughness * (t * 3.14159).sin())
+    }
+}
+
+priv fn fir(x: f64, y: f64, h: f64, c: i32) needs { Mac } {
+    Mac.point(x, y - h)
+    for i in 1..=7 {
+        let k = i.to_f64()
+        Mac.line(x + h * (0.023 * k + noise(x + k) * 0.025), y - h + h * k * 0.14)
+        Mac.line(x + h * k * 0.011, y - h + h * k * 0.124)
+    }
+    Mac.line(x, y + 2.0)
+    for i in 0..7 {
+        let k = 7.0 - i.to_f64()
+        Mac.line(x - h * k * 0.011, y - h + h * k * 0.124)
+        Mac.line(x - h * (0.023 * k + noise(x - k) * 0.025), y - h + h * k * 0.14)
+    }
+    Mac.fill(c, 0)
+}
+
+priv fn tint(scene: i32, dusk: i32, violet: i32, tide: i32, stone: i32) -> i32 {
+    match scene { 1 => violet, 2 => tide, 3 => stone, _ => dusk }
+}
+
+priv fn panorama(scene: i32) needs { Mac } {
+    Mac.begin(424.0, 104.0)
+    Mac.gradient(260.0, 0.0, 260.0, 66.0, tint(scene, 0x6e4869, 0x362955, 0x1d425e, 0x2a3448), tint(scene, 0xff9561, 0xe79ecf, 0x57b9be, 0x8c9baf), 1.0, 1.0)
+    Mac.gradient(0.0, 19.0, 0.0, 67.0, tint(scene, 0xeb6a58, 0xcb78bd, 0x4e8396, 0xaab4bf), tint(scene, 0xffc678, 0xffb090, 0xccf4cd, 0xf0ece2), 0.35, 1.0)
+    for i in 0..16 {
+        let r = 90.0 - i.to_f64() * 4.5
+        Mac.push()
+        Mac.opacity(0.054)
+        Mac.rect(310.0 - r, 48.0 - r, 2.0 * r, 2.0 * r, r, tint(scene, 0xffb458, 0xfb8ec7, 0x87eee2, 0xa3bfd2))
+        Mac.pop()
+    }
+    for i in 0..48 {
+        let t = i.to_f64()
+        Mac.push()
+        Mac.opacity(0.05 + noise(t) * 0.14)
+        Mac.rect(noise(t + 13.0) * 440.0 - 32.0, noise(t + 5.0) * 57.0, 5.0 + noise(t * 2.0) * 54.0, 0.25 + noise(t) * 1.0, 0.7, tint(scene, 0xffda9d, 0xffd6dd, 0xd2fff7, 0xf7eeda))
+        Mac.pop()
+    }
+    Mac.rect(292.0, 29.0, 36.0, 36.0, 18.0, tint(scene, 0xffecaf, 0xfff3e1, 0xf2fff3, 0xfff9ee))
+    Mac.point(0.0, 18.0)
+    ridge(0.0, 18.0, 185.0, 37.0, 5.0, 4.0)
+    ridge(185.0, 37.0, 238.0, 48.0, 3.5, 4.0)
+    ridge(238.0, 48.0, 280.0, 58.0, 2.1, 5.0)
+    ridge(280.0, 58.0, 322.0, 56.0, 2.5, 7.0)
+    ridge(322.0, 56.0, 397.0, 31.0, 3.0, 13.0)
+    Mac.line(424.0, 35.0)
+    Mac.line(424.0, 72.0)
+    Mac.line(0.0, 72.0)
+    Mac.fill(tint(scene, 0xdb7158, 0xaa639e, 0x518c99, 0x758197), 0)
+    Mac.point(0.0, 30.0)
+    ridge(0.0, 30.0, 249.0, 53.0, 6.0, 9.0)
+    ridge(249.0, 53.0, 301.0, 68.0, 2.0, 11.0)
+    ridge(301.0, 68.0, 370.0, 52.0, 2.0, 19.0)
+    ridge(370.0, 52.0, 424.0, 36.0, 4.0, 13.0)
+    Mac.line(424.0, 71.0)
+    Mac.line(0.0, 71.0)
+    Mac.fill(tint(scene, 0xb45350, 0x7e4a95, 0x326078, 0x586778), 0)
+    Mac.rect(0.0, 69.0, 424.0, 35.0, 0.0, tint(scene, 0xf89965, 0xe299bf, 0x74c9d2, 0xb8ccde))
+    Mac.gradient(0.0, 69.0, 0.0, 104.0, tint(scene, 0xfaa86e, 0xe492bb, 0x74c9d2, 0xb8ccde), tint(scene, 0x853e55, 0x58376e, 0x275075, 0x475673), 0.0, 1.0)
+    for i in 0..155 {
+        let k = i.to_f64()
+        let v = noise(k)
+        let x = if i < 70 { 310.0 + (noise(k + 2.0) - 0.5) * (v * 38.0 + 14.0) } else { 214.0 + noise(k + 2.0) * 200.0 }
+        Mac.push()
+        Mac.opacity(0.18 + noise(k + 1.0) * 0.55)
+        Mac.rect(x - 3.0, 69.0 + v * 35.0, 1.0 + noise(k + 7.0) * 8.0, 0.6, 0.3, if i < 70 { tint(scene, 0xffda87, 0xffd7b9, 0xbcf4e8, 0xdce8f2) } else { tint(scene, 0xf99e74, 0xc382a8, 0x98cdd0, 0x98a4b5) })
+        Mac.pop()
+    }
+    Mac.point(0.0, 6.0)
+    ridge(0.0, 6.0, 170.0, 36.0, 9.0, 15.0)
+    ridge(170.0, 36.0, 238.0, 64.0, 3.0, 0.5)
+    ridge(238.0, 64.0, 289.0, 73.0, 1.0, 12.0)
+    Mac.line(0.0, 83.0)
+    Mac.fill(tint(scene, 0x71374a, 0x482e68, 0x1c415b, 0x3a445d), 0)
+    Mac.point(334.0, 76.0)
+    ridge(334.0, 76.0, 424.0, 44.0, 3.0, 5.0)
+    Mac.line(425.0, 80.0)
+    Mac.fill(tint(scene, 0x773447, 0x482e68, 0x203e5b, 0x323e59), 0)
+    Mac.point(0.0, 14.0)
+    ridge(0.0, 14.0, 214.0, 69.0, 6.0, 6.0)
+    ridge(214.0, 69.0, 271.0, 83.0, 1.5, 7.0)
+    Mac.line(0.0, 91.0)
+    Mac.fill(tint(scene, 0x46263c, 0x37214f, 0x152f45, 0x242938), 0)
+    Mac.point(0.0, 51.0)
+    ridge(0.0, 51.0, 145.0, 64.0, 3.0, 5.0)
+    ridge(145.0, 64.0, 246.0, 95.0, 3.0, 7.0)
+    Mac.line(291.0, 104.0)
+    Mac.line(0.0, 104.0)
+    Mac.fill(tint(scene, 0x20182d, 0x17132e, 0x0f1d2b, 0x181c2f), 0)
+    Mac.point(320.0, 105.0)
+    ridge(320.0, 105.0, 425.0, 64.0, 2.0, 4.2)
+    Mac.line(425.0, 105.0)
+    Mac.fill(tint(scene, 0x21162a, 0x19122b, 0x102031, 0x181c2f), 0)
+    for i in 0..102 {
+        let v = i.to_f64()
+        let h = 4.0 + noise(v) * v * 0.35
+        fir(338.0 + 0.86 * v, 105.0 - 0.357 * v, h, tint(scene, 0x21162a, 0x19122b, 0x102031, 0x181c2f))
+        fir(240.0 - 1.2 * v, 100.0 - 0.31 * v, h * 0.8, tint(scene, 0x20182d, 0x17132e, 0x0f1d2b, 0x181c2f))
+    }
+    for i in 0..3 {
+        let x = 242.0 + i.to_f64() * 13.0
+        let y = if i == 1 { 18.0 } else { 23.0 + i.to_f64() * 1.6 }
+        Mac.point(x - 4.0, y)
+        Mac.curve(x - 2.0, y, x - 1.0, y, x, y + 1.0)
+        Mac.curve(x + 1.0, y - 1.0, x + 3.0, y - 1.0, x + 4.0, y - 1.0)
+        Mac.line(x, y + 2.4)
+        Mac.fill(0x412137, 0)
+    }
+    Mac.gradient(10.0, 50.0, 265.0, 50.0, tint(scene, 0x161224, 0x18112d, 0x141e2e, 0x101520), tint(scene, 0x271931, 0x311944, 0x202f44, 0x171b24), 0.84, 0.0)
+    Mac.store_art()
+}

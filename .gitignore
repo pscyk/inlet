@@ -1,0 +1,16 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/inlet
+/build/
+.DS_Store
+/dist/
+*.p12
+*.p8
+*.mobileprovision
+/.build/

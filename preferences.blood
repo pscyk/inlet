@@ -1,0 +1,75 @@
+namespace inlet
+
+// Stable key order shared with the validated JSON format. Zero is always
+// the factory choice, including switches that opt out of a default.
+priv const ACCENT_KEY: u64 = 0
+priv const SCENE: u64 = 1
+priv const IDLE: u64 = 2
+priv const HOVER_DELAY: u64 = 3
+priv const CLOSE_DELAY: u64 = 4
+priv const DEFAULT_TAB: u64 = 5
+priv const SCREEN: u64 = 6
+priv const REDUCE: u64 = 7
+priv const SCROLL: u64 = 8
+priv const SWIPE: u64 = 9
+priv const VOLUME: u64 = 10
+priv const LIGHT: u64 = 11
+priv const POWER: u64 = 12
+priv const CAPS: u64 = 13
+priv const TRACK: u64 = 14
+priv const SOUND: u64 = 15
+priv const HAPTIC: u64 = 16
+priv const ROUTE: u64 = 17
+priv const BACKDROP: u64 = 18
+priv const OPTION_COUNT: u64 = 19
+
+priv fn key(i: u64) -> str {
+    match i {
+        0 => "accent", 1 => "landscape", 2 => "idle", 3 => "hover",
+        4 => "collapseDelay", 5 => "defaultPage", 6 => "screen", 7 => "reduceMotion",
+        8 => "disableScroll", 9 => "disableSwipe", 10 => "hideVolume", 11 => "hideBrightness",
+        12 => "hidePower", 13 => "hideCapsLock", 14 => "hideTracks", 15 => "muteTimer",
+        16 => "disableHaptics", 17 => "hideDevices", _ => "musicBackdrop",
+    }
+}
+
+pub struct Prefs {
+    values: [i32; 19] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+}
+
+pub fn Prefs.get(p: Prefs, i: u64) -> i32 { p.values[i] }
+pub fn Prefs.on(p: Prefs, i: u64) -> bool { p.values[i] == 0 }
+pub fn Prefs.set(mut p: Prefs, i: u64, value: i32) {
+    let maximum: i32 = match i {
+        0 => 5, 1 => 3, 2 => 3, 3 => 3, 4 => 2, 5 => 4, 18 => 2, _ => 1,
+    }
+    p.values[i] = if value >= 0 && value <= maximum { value } else { 0 }
+}
+pub fn Prefs.load() -> Prefs needs { Mac } {
+    let p = Prefs {}
+    for i in 0..OPTION_COUNT { p.set(i, Mac.setting(key(i), 0)) }
+    p
+}
+pub fn Prefs.hover_delay(p: Prefs) -> f64 {
+    match p.get(HOVER_DELAY) { 1 => 0.32, 2 => 0.65, _ => 0.14 }
+}
+pub fn Prefs.close_delay(p: Prefs) -> f64 {
+    match p.get(CLOSE_DELAY) { 1 => 0.75, 2 => 1.8, _ => 0.32 }
+}
+
+priv fn swatch(i: i32) -> i32 {
+    match i {
+        1 => 0xff7994, 2 => 0xc599ff, 3 => 0x74bcff, 4 => 0x5ce2ba, 5 => 0xe1e3e9, _ => 0xff995c,
+    }
+}
+priv fn shade(i: i32) -> i32 {
+    match i {
+        1 => 0x451e2d, 2 => 0x36244e, 3 => 0x1b334e, 4 => 0x143e34, 5 => 0x32323a, _ => 0x462716,
+    }
+}
+pub fn Prefs.apply(p: Prefs) needs { Mac } {
+    let accent = p.get(ACCENT_KEY)
+    Mac.palette(swatch(accent), shade(accent))
+    Mac.screen(p.get(SCREEN))
+    panorama(p.get(SCENE))
+}

@@ -1,0 +1,96 @@
+namespace inlet
+
+priv fn timer_page(mut p: Pen, t: Countdown) needs { Mac } {
+    Mac.arc(97.0, 83.0, 64.0, 6.0, 1.0, SHADE)
+    Mac.arc(97.0, 83.0, 64.0, 6.0, t.left / t.length, ACCENT)
+    Mac.text(duration(t.left.ceil()), 34.0, 75.0, 126.0, 31.0, 14, WHITE, 1)
+    let state = if t.finished { "Time’s up" } else if t.running() { "Running" } else if t.active() { "Paused" } else { "Minutes" }
+    Mac.text(state, 42.0, 104.0, 110.0, 12.0, 2, ACCENT, 1)
+    let values: Vec<i32> = [5, 10, 25, 45]
+    for i in 0..4 {
+        let n = values[i]
+        let x = 192.0 + i.to_f64() * 62.0
+        p.pill(x, 18.0, 54.0, 29.0, "${n}m", n.to_f64() * 60.0 == t.length, .Choose { minutes: n })
+    }
+    p.symbol(215.0, 82.0, 33.0, "minus", 13.0, WHITE, .Adjust { minutes: -1 }, "Subtract one minute")
+    Mac.text("1 min", 250.0, 82.0, 76.0, 13.5, 2, SOFT, 1)
+    p.symbol(354.0, 82.0, 33.0, "plus", 13.0, WHITE, .Adjust { minutes: 1 }, "Add one minute")
+    p.symbol(412.0, 82.0, 33.0, "arrow.counterclockwise", 14.0, WHITE, .Reset, "Reset timer")
+    let label = if t.running() { "Pause" } else if t.finished { "Start again" } else if t.active() { "Resume" } else { "Start timer" }
+    let hover = p.hit(192.0, 115.0, 240.0, 36.0, .Start, label)
+    Mac.rect(192.0, 115.0, 240.0, 36.0, 18.0, if hover { WHITE } else { ACCENT })
+    Mac.text(label, 192.0, 133.0, 240.0, 14.0, 3, 0, 1)
+}
+
+priv fn month_grid() needs { Mac } {
+    let labels: Vec<str> = ["S", "M", "T", "W", "T", "F", "S"]
+    let first = Mac.date_part(2).to_u64()
+    let days = Mac.date_part(1).to_u64()
+    let current = Mac.date_part(0).to_u64()
+    Mac.text(read_text(3, 0), 26.0, 22.0, 191.0, 16.0, 3, WHITE, 0)
+    for j in 0..7 {
+        Mac.text(labels[j], 22.0 + j.to_f64() * 27.0, 48.0, 27.0, 10.0, 2, DIM, 1)
+    }
+    for i in 1..=days {
+        let slot = first + i - 1
+        let x = 22.0 + (slot % 7).to_f64() * 27.0
+        let y = 70.0 + (slot / 7).to_f64() * 22.0
+        if i == current { Mac.rect(x + 3.0, y - 10.5, 21.0, 21.0, 10.5, ACCENT) }
+        let c = if i == current { 0 } else if slot % 7 == 0 || slot % 7 == 6 { DIM } else { WHITE }
+        Mac.text("$i", x, y, 27.0, 11.5, 6, c, 1)
+    }
+}
+
+// Only the explicitly selected Google calendar can provide agenda rows.
+// The month grid and Google web shortcut remain useful before permission.
+priv fn calendar(mut p: Pen, preview: bool) needs { Mac } {
+    month_grid()
+    Mac.rect(227.0, 17.0, 1.0, 173.0, 0.0, 0x2c2c32)
+    Mac.text("Calendar", 245.0, 21.0, 153.0, 15.5, 3, WHITE, 0)
+    p.symbol(419.0, 21.0, 27.0, "arrow.up.right", 13.0, DIM, .Open { index: -1 }, "Open Calendar")
+    let access: i32 = if preview { 5 } else { Mac.calendar_status() }
+    let address = if preview { "" } else { read_text(12, 0) }
+    let selected = if address.is_empty() { "Choose account" } else { address }
+    let change_account = p.hit(242.0, 32.0, 198.0, 23.0, .ChooseCalendar, "Choose calendar")
+    Mac.text(selected, 245.0, 43.0, 164.0, 11.5, 1, if change_account { WHITE } else { ACCENT }, 0)
+    Mac.icon("chevron.down", 419.0, 43.0, 9.0, ACCENT)
+    if access == 2 {
+        Mac.text("Loading calendar…", 245.0, 108.0, 188.0, 13.0, 1, DIM, 0)
+    } else if access != 3 && access != 6 {
+        let missing = access == 4
+        let title = if missing { "Calendar unavailable" } else { "See your next 7 days" }
+        let hint = if missing { "Check calendar sync on Mac" } else { "Inlet only reads your events" }
+        let button = match access {
+            0 => "Allow calendar access",
+            1 => "Calendar permissions",
+            4 => "Internet Accounts",
+            _ => "Choose account",
+        }
+        Mac.icon("calendar.badge.clock", 263.0, 79.0, 21.0, ACCENT)
+        Mac.text(title, 245.0, 109.0, 193.0, 14.0, 2, WHITE, 0)
+        Mac.text(hint, 245.0, 129.0, 193.0, 12.0, 1, DIM, 0)
+        p.pill(245.0, 152.0, 184.0, 30.0, button, true, .Connect)
+    } else if Mac.events() == 0 {
+        Mac.icon("checkmark.circle.fill", 264.0, 87.0, 21.0, GREEN)
+        Mac.text("No upcoming events", 245.0, 122.0, 189.0, 14.0, 2, WHITE, 0)
+        Mac.text("Next seven days", 245.0, 142.0, 186.0, 12.0, 1, DIM, 0)
+    } else {
+        let count = std.num.min(Mac.events(), 3).to_u64()
+        for i in 0..count {
+            let y = 71.0 + i.to_f64() * 40.0
+            let n = i.to_i32()
+            let title = read_text(10, n)
+            let time = read_text(11, n)
+            if p.hit(240.0, y - 16.0, 197.0, 39.5, .Open { index: n }, "$title  ·  $time") {
+                Mac.rect(240.0, y - 16.0, 197.0, 39.5, 9.0, PANEL)
+            }
+            Mac.rect(246.0, y - 11.0, 3.0, 30.0, 1.5, ACCENT)
+            Mac.text(title, 258.0, y - 4.0, 173.0, 13.0, 2, WHITE, 0)
+            Mac.text(time, 258.0, y + 13.0, 173.0, 11.5, 1, DIM, 0)
+        }
+    }
+    if access == 6 {
+        Mac.text(read_text(13, 0), 245.0, 186.0, 111.0, 11.0, 1, DIM, 0)
+        p.pill(359.0, 175.0, 71.0, 22.0, "Sync", true, .Connect)
+    }
+}

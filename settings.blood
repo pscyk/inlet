@@ -1,0 +1,101 @@
+namespace inlet
+
+priv fn flip(mut p: Pen, s: Model, index: u64, y: f64, label: str, icon: str) needs { Mac } {
+    let active = s.prefs.on(index)
+    let action = Action.Setting { index, value: bit(active) }
+    if p.hit(16.0, y - 15.0, 424.0, 30.0, action, label) {
+        Mac.rect(16.0, y - 15.0, 424.0, 30.0, 9.0, PANEL)
+    }
+    Mac.icon(icon, 35.0, y, 13.0, SOFT)
+    Mac.text(label, 55.0, y, 310.0, 13.0, 1, WHITE, 0)
+    Mac.rect(394.0, y - 9.0, 33.0, 18.0, 9.0, if active { ACCENT } else { HOVER })
+    Mac.rect(if active { 410.5 } else { 395.5 }, y - 7.5, 15.0, 15.0, 7.5, WHITE)
+}
+
+priv fn choices(mut p: Pen, s: Model, index: u64, y: f64, label: str, names: Vec<str>) needs { Mac } {
+    Mac.text(label, 25.0, y, 136.0, 13.0, 1, WHITE, 0)
+    let w = 276.0 / names.len().to_f64()
+    for i in 0..names.len() {
+        let value = i.to_i32()
+        p.pill(156.0 + i.to_f64() * w, y - 12.5, w - 4.0, 25.0, names[i], s.prefs.get(index) == value, .Setting { index, value })
+    }
+}
+
+priv fn appearance(mut p: Pen, s: Model) needs { Mac } {
+    let _preview = Mac.image(0, 22.0, 43.0, 412.0, 53.0, 12.0)
+    Mac.text(read_text(0, 0), 38.0, 69.0, 170.0, 25.0, 11, WHITE, 0)
+    choices(mut p, s, SCENE, 113.0, "Landscape", ["Dusk", "Lilac", "Tide", "Stone"])
+    choices(mut p, s, BACKDROP, 144.0, "Music backdrop", ["Black", "Scene", "Cover"])
+    Mac.text("Accent color", 25.0, 177.0, 136.0, 13.0, 1, WHITE, 0)
+    let names: Vec<str> = ["Apricot", "Rose", "Iris", "Sky", "Mint", "Silver"]
+    for j in 0..6 {
+        let x = 184.0 + j.to_f64() * 45.0
+        let i = j.to_i32()
+        let hover = p.hit(x - 17.0, 161.0, 34.0, 32.0, .Setting { index: ACCENT_KEY, value: i }, names[j])
+        if hover { Mac.arc(x, 177.0, 14.0, 1.5, 1.0, DIM) }
+        Mac.rect(x - 10.5, 166.5, 21.0, 21.0, 10.5, swatch(i))
+        if s.prefs.get(ACCENT_KEY) == i { Mac.icon("checkmark", x, 177.0, 11.0, 0) }
+    }
+    choices(mut p, s, IDLE, 215.0, "When idle", ["Date", "Time", "Clean", "Power"])
+    choices(mut p, s, SCREEN, 250.0, "Display", ["Prefer notch", "Main display"])
+}
+
+priv fn behavior(mut p: Pen, s: Model) needs { Mac } {
+    choices(mut p, s, HOVER_DELAY, 63.0, "Open on hover", ["Fast", "Med", "Slow", "Click"])
+    choices(mut p, s, CLOSE_DELAY, 98.0, "Close after", ["0.3 s", "0.75 s", "1.8 s"])
+    choices(mut p, s, DEFAULT_TAB, 133.0, "Open to", ["Auto", "Day", "Play", "Timer", "Cal"])
+    flip(mut p, s, SCROLL, 168.0, "Scroll to adjust volume", "speaker.wave.2.fill")
+    flip(mut p, s, SWIPE, 197.0, "Swipe between tabs", "hand.draw.fill")
+    flip(mut p, s, HAPTIC, 226.0, "Trackpad feedback", "hand.tap.fill")
+    flip(mut p, s, REDUCE, 255.0, "Animate transitions", "sparkles")
+}
+
+priv fn alerts(mut p: Pen, s: Model) needs { Mac } {
+    flip(mut p, s, VOLUME, 60.0, "Volume and mute", "speaker.wave.2.fill")
+    flip(mut p, s, LIGHT, 91.0, "Display brightness", "sun.max.fill")
+    flip(mut p, s, POWER, 122.0, "Power and low battery", "bolt.fill")
+    flip(mut p, s, ROUTE, 153.0, "Audio device changes", "headphones")
+    flip(mut p, s, CAPS, 184.0, "Caps Lock", "capslock.fill")
+    flip(mut p, s, TRACK, 215.0, "New track banners", "music.note")
+    flip(mut p, s, SOUND, 246.0, "Timer sound", "bell.fill")
+}
+
+priv fn general(mut p: Pen, s: Model, now: f64) needs { Mac } {
+    let login: i32 = if s.preview { 5 } else { Mac.login() }
+    Mac.text("Open at login", 25.0, 65.0, 156.0, 14.0, 2, WHITE, 0)
+    if login == 5 {
+        Mac.text("Move Inlet to Applications first", 182.0, 65.0, 246.0, 12.0, 1, DIM, 2)
+    } else if login == 3 {
+        Mac.text("Updating…", 205.0, 65.0, 223.0, 12.0, 1, DIM, 2)
+    } else {
+        let label = match login { 0 => "Enable", 1 => "Disable", 2 => "Approve in Settings", _ => "Retry" }
+        p.pill(265.0, 52.0, 163.0, 26.0, label, login == 1, .Login)
+    }
+    Mac.rect(25.0, 90.0, 405.0, 1.0, 0.0, PANEL)
+    Mac.text("Your settings", 25.0, 114.0, 399.0, 14.0, 2, WHITE, 0)
+    Mac.text("Back up or transfer your preferences as a JSON file.", 25.0, 136.0, 405.0, 12.5, 1, SOFT, 0)
+    p.pill(25.0, 156.0, 117.0, 29.0, "Import…", false, .Import)
+    p.pill(149.0, 156.0, 117.0, 29.0, "Export…", false, .Export)
+    p.pill(273.0, 156.0, 156.0, 29.0, if s.reset_until > now { "Confirm reset" } else { "Reset defaults" }, s.reset_until > now, .Restore)
+    Mac.text("Privacy", 25.0, 213.0, 399.0, 13.0, 2, WHITE, 0)
+    Mac.text("Your data stays on this Mac. Exports exclude login items,", 25.0, 234.0, 412.0, 12.0, 1, DIM, 0)
+    Mac.text("calendar events, media information and permissions.", 25.0, 250.0, 412.0, 12.0, 1, DIM, 0)
+}
+
+priv fn options(mut p: Pen, s: Model, now: f64) needs { Mac } {
+    let labels: Vec<str> = ["Appearance", "Behavior", "Alerts", "General"]
+    for i in 0..4 {
+        let index = i.to_i32()
+        p.pill(21.0 + 105.0 * i.to_f64(), 7.0, 100.0, 28.0, labels[i], index == s.section, .Section { index })
+    }
+    match s.section {
+        0 => appearance(mut p, s),
+        1 => behavior(mut p, s),
+        2 => alerts(mut p, s),
+        _ => general(mut p, s, now),
+    }
+    Mac.rect(25.0, 272.0, 405.0, 1.0, 0.0, 0x25252a)
+    Mac.text("Inlet", 27.0, 288.0, 58.0, 12.5, 2, DIM, 0)
+    Mac.text("⌥-click for keyboard controls", 89.0, 288.0, 231.0, 11.5, 1, DIM, 1)
+    p.pill(335.0, 276.0, 94.0, 24.0, "Quit Inlet", false, .Quit)
+}

@@ -1,0 +1,204 @@
+namespace inlet
+
+priv fn preview(dir: str) needs { Mac } {
+    let _clock = Mac.start(1)
+    defer Mac.stop()
+    Mac.local_time()
+    panorama(0)
+    let e = Event { now: 1.0 }
+    let s = Model {
+        preview: true, open: true,
+        device: Device { battery: 0.8, volume: 0.42, brightness: 0.66, plugged: true }
+    }
+    let tabs: Vec<Page> = [.Today, .Player, .Timer, .Calendar, .Options]
+    let names: Vec<str> = ["today", "player", "timer", "calendar", "settings"]
+    for i in 0..5 {
+        s.page = tabs[i]
+        if s.page == .Timer {
+            s.timer.toggle(1.0)
+            let _ended = s.timer.tick(411.0)
+        }
+        s.size = s.target(e)
+        let _a = draw(s, e, "$dir/${names[i]}.png")
+    }
+    for index in 1..4 {
+        s.section = index.to_i32()
+        s.prefs.set(SCENE, index.to_i32())
+        s.prefs.set(ACCENT_KEY, index.to_i32() + 1)
+        s.prefs.apply()
+        s.page = .Options
+        s.size = s.target(e)
+        let _sub = draw(s, e, "$dir/settings-$index.png")
+        s.page = .Today
+        s.size = s.target(e)
+        let _skin = draw(s, e, "$dir/scene-$index.png")
+    }
+    s.prefs = Prefs {}
+    s.prefs.apply()
+    s.open = false
+    s.size = s.target(e)
+    let _b = draw(s, e, "$dir/countdown.png")
+    s.timer = Countdown {}
+    s.size = s.target(e)
+    let _c = draw(s, e, "$dir/idle.png")
+    s.notice = .Volume
+    s.size = s.target(e)
+    let _d = draw(s, e, "$dir/volume.png")
+    s.notice = .Light
+    let _light = draw(s, e, "$dir/brightness.png")
+    let alerts: Vec<Notice> = [.Power, .Caps, .Done, .Output, .Track]
+    let alert_names: Vec<str> = ["power", "caps-lock", "complete", "audio", "track"]
+    for j in 0..alerts.len() {
+        s.notice = alerts[j]
+        if s.notice == .Track {
+            s.track = "Sunrise over the inlet"
+            s.artist = "Inlet demo"
+            s.source = "Firefox"
+            s.playing = true
+        }
+        s.size = s.target(e)
+        let _alert = draw(s, e, "$dir/${alert_names[j]}.png")
+    }
+    s.page = .Player
+    s.open = true
+    s.notice = .None
+    s.length = 238.0
+    s.position = 104.0
+    s.size = s.target(e)
+    let _music = draw(s, e, "$dir/now-playing.png")
+    s.prefs.set(BACKDROP, 1)
+    let _scene_player = draw(s, e, "$dir/scene-player.png")
+    s.prefs.set(BACKDROP, 0)
+    s.open = false
+    s.track = ""
+    s.artist = ""
+    s.source = ""
+    s.playing = false
+    e.notch = 0.0
+    e.bar = 32.0
+    s.notice = .Light
+    s.size = s.target(e)
+    let _f = draw(s, e, "$dir/pill.png")
+    s.open = true
+    s.page = .Today
+    s.size = s.target(e)
+    let _g = draw(s, e, "$dir/floating.png")
+}
+
+// Exercise real panel resizing and event dispatch without changing any
+// preferences, opening another app or issuing a command to a media player.
+priv fn smoke_step(mut s: Model, elapsed: f64) -> bool {
+    if elapsed >= 4.2 { return false }
+    s.open = elapsed > 0.3 && elapsed < 3.45
+    s.page = if elapsed < 1.1 { .Today } else if elapsed < 1.9 { .Timer }
+        else if elapsed < 2.65 { .Player } else { .Options }
+    true
+}
+
+priv fn run(smoke: bool, incoming: bool) needs { Mac } {
+    let start = Mac.start(0)
+    if incoming { Mac.calendar_import() }
+    defer Mac.stop()
+    Mac.local_time()
+    let s = Model { device: sample(), prefs: Prefs.load() }
+    s.prefs.apply()
+    let e = Event {}
+    Mac.poll(0.0, mut e)
+    s.size = s.target(e)
+    s.read_player(e.now)
+    let last = start
+    let next_sensor = start
+    let next_info = start
+    let media_revision: u64 = 0
+    let next_draw = start
+    let wait = 0.0
+    let force = true
+    while true {
+        Mac.poll(wait, mut e)
+        let now = e.now
+        let dt = (now - last).clamp(0.0, 0.05)
+        last = now
+        let dirty = force || e.kind != 0 || now >= next_draw
+        force = false
+        if smoke {
+            if !smoke_step(mut s, now - start) { break }
+            e.kind = 0
+        } else {
+            s.gesture(e)
+            let opened = s.open
+            s.hover(e)
+            if s.open && !opened && s.prefs.on(HAPTIC) { Mac.haptic() }
+            if s.open && !opened && s.page == .Calendar { Mac.calendar_refresh() }
+        }
+        if s.notice != .None && now >= s.until {
+            s.notice = .None
+            dirty = true
+        }
+        if s.timer.tick(now) {
+            if s.open { s.page = .Timer }
+            else { s.show(.Done, now) }
+            if s.prefs.on(SOUND) { Mac.chime() }
+            dirty = true
+        }
+        if now >= next_sensor {
+            Mac.sensors()
+            let snapshot = sample()
+            let n = change(s.device, snapshot, s.prefs)
+            if n != .None {
+                if !s.open { s.show(n, now) }
+                dirty = true
+            }
+            s.device = snapshot
+            next_sensor = now + 0.16
+        }
+        let received = Mac.music_updates()
+        if now >= next_info || received != media_revision {
+            if received != media_revision {
+                dirty = true
+                media_revision = received
+            }
+            Mac.local_time()
+            let was_playing = s.playing
+            let old_track = !s.track.is_empty()
+            s.read_player(now)
+            if was_playing != s.playing || old_track != !s.track.is_empty() { dirty = true }
+            if s.open && s.page == .Calendar { Mac.calendar_refresh() }
+            next_info = now + 1.0
+        }
+        if !s.prefs.on(REDUCE) { e.reduced = 1 }
+        let goal = s.target(e)
+        if side_notice(s.notice) && !s.open && s.size.h > e.bar {
+            dirty = true
+            s.size.h = e.bar
+            s.size.reveal = 0.0
+        }
+        let moving = s.size.w != goal.w || s.size.h != goal.h || s.size.reveal != goal.reveal
+        let animating = s.size.follow(goal, dt, e.reduced != 0)
+        let wave = s.playing && e.reduced == 0 && ((s.open && s.page == .Player) || (!s.open && !s.timer.active()))
+        if dirty || moving {
+            let action = draw(s, e, "")
+            next_draw = now + if wave { 0.05 } else if s.timer.running() { 0.2 } else if s.open { 1.0 } else { 30.0 }
+            if e.kind == 1 || e.kind == 11 {
+                if !s.activate(action, e) { break }
+                if e.kind == 11 && s.open && action != .Pin { s.sticky = true }
+                if s.page == .Calendar && s.open { Mac.calendar_refresh() }
+                force = true
+            }
+        }
+        if !s.open && (dirty || moving) { Mac.keyboard(0) }
+        wait = if force { 0.0 } else if animating { 0.014 } else if wave || smoke { 0.045 }
+            else if s.entered > 0.0 && !s.open && !s.blocked { 0.035 }
+            else { 0.16 }
+    }
+}
+
+pub fn main() {
+    provide { std.sys.Host, Mac } {
+        let args = std.os.args()
+        if args.len() == 2 && args[0] == "--preview" {
+            preview(args[1])
+        } else {
+            run(args.len() == 1 && args[0] == "--smoke-test", args.len() == 1 && args[0] == "--google-agenda-stdin")
+        }
+    }
+}

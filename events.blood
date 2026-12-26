@@ -1,0 +1,137 @@
+namespace inlet
+
+pub fn Model.read_player(mut s: Model, now: f64) needs { Mac } {
+    Mac.refresh_music()
+    let title = read_text(6, 0)
+    let fresh = !title.is_empty() && title != s.track
+    s.track = title
+    s.artist = read_text(7, 0)
+    s.source = read_text(8, 0)
+    s.playing = Mac.music(0) > 0.0
+    s.length = Mac.music(2)
+    if s.dragging != .Seek { s.position = Mac.music(1) }
+    if fresh && s.playing && !s.open && s.prefs.on(TRACK) { s.show(.Track, now) }
+}
+
+pub fn Model.slide(mut s: Model, x: f64, commit: bool) needs { Mac } {
+    if s.dragging == .Volume {
+        let v = ((x - 265.0) / 121.0).clamp(0.0, 1.0)
+        Mac.volume(v)
+        s.device = sample()
+    }
+    if s.dragging == .Seek {
+        s.position = s.length * ((x - 24.0) / 408.0).clamp(0.0, 1.0)
+        if commit { Mac.control(4, s.position) }
+    }
+    if commit { s.dragging = .Nothing }
+}
+
+// Return false only for an explicit Quit action.
+pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Mac } {
+    match action {
+        .Nothing => {},
+        .Quit => return false,
+        .Reveal => {
+            s.reveal(e.now, 0.6)
+            if s.prefs.on(HAPTIC) { Mac.haptic() }
+        },
+        .Close => s.close(),
+        .Pin => s.sticky = !s.sticky,
+        .Tab { page } => s.page = page,
+        .Media { command } => Mac.control(command, 0.0),
+        .Mute => {
+            Mac.mute()
+            s.device = sample()
+        },
+        .Volume => {
+            s.dragging = .Volume
+            s.slide(e.x + 228.0, false)
+        },
+        .Seek => {
+            s.dragging = .Seek
+            s.slide(e.x + 228.0, false)
+        },
+        .Start => s.timer.toggle(e.now),
+        .Reset => {
+            let n = s.timer.length
+            s.timer.set(n)
+        },
+        .Adjust { minutes } => s.timer.adjust(minutes),
+        .Choose { minutes } => s.timer.set(minutes.to_f64() * 60.0),
+        .ChooseCalendar => {
+            Mac.calendar_choose()
+            s.settings_hold = Mac.now() + 2.0
+        },
+        .Connect => {
+            Mac.connect()
+            s.settings_hold = Mac.now() + 3.0
+        },
+        .Open { index } => Mac.calendar_open(index),
+        .Setting { index, value } => {
+            s.prefs.set(index, value)
+            Mac.save(key(index), s.prefs.get(index))
+            if index == ACCENT_KEY || index == SCENE || index == SCREEN { s.prefs.apply() }
+            if index == HAPTIC && s.prefs.on(HAPTIC) { Mac.haptic() }
+        },
+        .Section { index } => s.section = index,
+        .Login => Mac.toggle_login(),
+        .Export => {
+            let _saved = Mac.export_settings()
+            s.settings_hold = Mac.now() + 2.0
+        },
+        .Import => {
+            let imported = Mac.import_settings()
+            s.settings_hold = Mac.now() + 2.0
+            if imported == 1 {
+                s.prefs = Prefs.load()
+                s.prefs.apply()
+            }
+        },
+        .Restore => {
+            if e.now < s.reset_until {
+                s.prefs = Prefs {}
+                for i in 0..OPTION_COUNT { Mac.save(key(i), 0) }
+                s.prefs.apply()
+                s.reset_until = 0.0
+            } else { s.reset_until = e.now + 4.0 }
+        },
+    }
+    true
+}
+
+pub fn Model.gesture(mut s: Model, e: Event) needs { Mac } {
+    if e.kind == 2 || e.kind == 3 { s.slide(e.x + 228.0, e.kind == 3) }
+    if e.kind == 4 {
+        if s.open && s.page == .Options { s.close() }
+        else {
+            s.reveal(e.now, 1.0)
+            s.page = .Options
+        }
+    }
+    if e.kind == 5 && s.prefs.on(SCROLL) && s.device.volume >= 0.0 && (!s.open || s.page == .Player) {
+        Mac.volume((s.device.volume + e.delta / 190.0).clamp(0.0, 1.0))
+        s.device = sample()
+        if !s.open {
+            s.blocked = true
+            s.show(.Volume, e.now)
+        }
+    }
+    if e.kind == 6 && s.prefs.on(SWIPE) && s.open && e.now >= s.swipe_at {
+        if e.now - s.swipe_at > 0.25 { s.swipe = 0.0 }
+        s.swipe += e.delta
+        s.swipe_at = e.now
+        if s.swipe.abs() > 30.0 {
+            let forward = s.swipe < 0.0
+            s.cycle(forward)
+            s.swipe_at = e.now + 0.32
+            s.swipe = 0.0
+        }
+    }
+    if e.kind == 9 { s.reveal(e.now, 4.0) }
+    if e.kind == 10 {
+        if !s.open { s.reveal(e.now, 1.0) }
+        s.sticky = true
+        Mac.keyboard(1)
+    }
+    if e.kind == 12 { s.close() }
+}

@@ -1,0 +1,184 @@
+namespace inlet
+
+test "timer includes elapsed sleep and finishes exactly once" {
+    let t = Countdown {}
+    t.toggle(20.5)
+    assert t.running()
+    assert !t.tick(21.2)
+    assert duration(t.left.ceil()) == "25:00"
+    assert t.tick(2010.0)
+    assert t.finished && !t.running() && t.left == 0.0
+    assert !t.tick(2020.0)
+    t.toggle(2030.0)
+    assert t.left == 1500.0 && t.running()
+}
+test "paused and adjusted countdown preserves elapsed time" {
+    let t = Countdown {}
+    t.toggle(10.0)
+    t.adjust(1)
+    assert !t.tick(70.0)
+    assert t.left == 1500.0
+    t.toggle(100.0)
+    assert !t.running() && t.active()
+    t.adjust(-1)
+    assert t.left == 1410.0
+    assert !t.tick(20000.0)
+    t.toggle(30000.0)
+    assert t.tick(31410.0)
+}
+test "timer adjustment has safe bounds" {
+    let t = Countdown {}
+    t.adjust(-100)
+    assert t.left == 60.0
+    t.adjust(1000)
+    assert t.left == 5940.0
+    t.toggle(100.0)
+    assert !t.tick(6039.5)
+    t.adjust(-1)
+    assert t.left > 0.0
+    assert duration(-1.0) == "00:00"
+    assert duration(60.0) == "01:00"
+    assert duration(36000.0) == "10:00:00"
+}
+test "hover requires dwell and respects dismissal" {
+    let s = Model { size: Size { w: 290.0, h: 38.0 } }
+    let e = Event { x: 6.0, y: 13.0, now: 12.0 }
+    s.hover(e)
+    assert !s.open
+    e.now += 0.18
+    s.hover(e)
+    assert s.open
+    s.close()
+    e.now += 2.0
+    s.hover(e)
+    assert !s.open
+    e.x = -500.0
+    s.hover(e)
+    assert !s.blocked
+}
+test "click only and custom open tab" {
+    let s = Model { size: Size { w: 290.0, h: 38.0 } }
+    s.prefs.set(HOVER_DELAY, 3)
+    s.prefs.set(DEFAULT_TAB, 4)
+    s.hover(Event { x: 0.0, y: 1.0, now: 1.0 })
+    s.hover(Event { x: 0.0, y: 1.0, now: 12.0 })
+    assert !s.open
+    s.reveal(13.0, 1.0)
+    assert s.open && s.page == .Calendar
+    s.sticky = true
+    s.hover(Event { now: 20.0 })
+    assert s.open
+    s.sticky = false
+    s.hover(Event { now: 21.0 })
+    assert !s.open
+}
+test "automatic page favors timer then active playback" {
+    let s = Model { playing: true }
+    s.reveal(1.0, 1.0)
+    assert s.page == .Player
+    s.timer.toggle(3.0)
+    s.reveal(4.0, 2.0)
+    assert s.page == .Timer
+    s.cycle(true)
+    assert s.page == .Calendar
+    s.cycle(true)
+    assert s.page == .Today
+    s.cycle(false)
+    assert s.page == .Calendar
+}
+test "alerts honor toggles and unavailable devices" {
+    let p = Prefs {}
+    let d = Device { brightness: 0.5, volume: 0.15, muted: 0.0 }
+    assert change(Device {}, d, p) == .None
+    assert change(d, Device { volume: 0.151, ..d }, p) == .None
+    assert change(d, Device { muted: 1.0, ..d }, p) == .Volume
+    p.set(VOLUME, 1)
+    assert change(d, Device { volume: 0.6, ..d }, p) == .None
+    assert change(d, Device { output: 2.0, ..d }, p) == .Output
+    p.set(ROUTE, 1)
+    assert change(d, Device { output: 2.0, ..d }, p) == .None
+    assert change(d, Device { caps: true, ..d }, p) == .Caps
+    assert change(d, Device { brightness: 0.4, ..d }, p) == .Light
+}
+test "battery thresholds and event priority" {
+    let a = Device { battery: 0.21 }
+    let b = Device { battery: 0.2 }
+    let p = Prefs {}
+    assert change(a, b, p) == .Low
+    assert change(b, b, p) == .None
+    assert change(a, Device { plugged: true, ..b }, p) == .Power
+    let s = Model {}
+    s.show(.Done, 2.0)
+    s.show(.Volume, 3.0)
+    assert s.notice == .Done
+    s.show(.Light, 8.0)
+    assert s.notice == .Light
+}
+test "geometry follows camera and external display" {
+    let s = Model {}
+    let external = Event { notch: 0.0, bar: 32.0 }
+    let large = Event { notch: 258.0, bar: 44.0 }
+    assert s.target(external).w == 125.0
+    assert s.target(large).w > large.notch
+    s.prefs.set(IDLE, 2)
+    assert s.target(large).w == large.notch
+    assert s.target(external).w == 68.0
+    s.reveal(1.0, 1.0)
+    assert s.target(large).w >= large.notch + 246.0
+    s.close()
+    s.show(.Volume, 3.0)
+    assert s.target(external).h == external.bar
+}
+test "motion settles and reduced motion jumps directly" {
+    let size = Size { w: 250.0, h: 38.0 }
+    let goal = Size { w: 456.0, h: 220.0, reveal: 1.0 }
+    for _i in 0..90 {
+        let before = size.w
+        let _moving = size.follow(goal, 0.016, false)
+        assert size.w >= before && size.w <= goal.w
+    }
+    assert size.reveal == 1.0 && size.w == goal.w
+    assert !size.follow(Size { w: 270.0, h: 38.0 }, 0.0, true)
+    assert size.w == 270.0
+}
+test "preference keys are distinct and invalid choices restore defaults" {
+    let p = Prefs {}
+    for i in 0..OPTION_COUNT {
+        for j in 0..i { assert key(i) != key(j) }
+        p.set(i, 1)
+        assert p.get(i) == 1
+        p.set(i, 100)
+        assert p.get(i) == 0
+    }
+    p.set(ACCENT_KEY, 5)
+    assert p.get(ACCENT_KEY) == 5
+    p.set(HOVER_DELAY, 2)
+    assert p.hover_delay() == 0.65
+}
+
+test "only a new track expands below the menu bar" {
+    let s = Model {}
+    let screens: Vec<Event> = [Event {}, Event { notch: 0.0, bar: 32.0 }, Event { notch: 241.0, bar: 44.0 }]
+    for screen in screens {
+        s.show(.Light, 1.0)
+        assert s.target(screen).h == screen.bar
+        assert s.target(screen).w >= screen.notch + 110.0
+        s.show(.Volume, 2.0)
+        assert s.target(screen).h == screen.bar
+        let rest: Vec<Notice> = [.Power, .Caps, .Output, .Low, .Done]
+        for n in rest {
+            s.show(n, 5.0)
+            assert s.target(screen).h == screen.bar
+        }
+        s.show(.Track, 20.0)
+        assert s.target(screen).h > screen.bar
+    }
+}
+
+test "long media uses consistent clocks while timers keep minutes" {
+    assert media_time(4.0, 183.0) == "00:04"
+    assert media_time(4.0, 3800.0) == "0:00:04"
+    assert media_time(5584.0, 8330.0) == "1:33:04"
+    assert media_time(8330.0, 8330.0) == "2:18:50"
+    assert duration(5584.0) == "93:04"
+}

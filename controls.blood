@@ -1,0 +1,124 @@
+namespace inlet
+
+priv const WHITE: i32 = 0xf7f7f9
+priv const DIM: i32 = 0xa1a1ab
+priv const SOFT: i32 = 0xc1c1c9
+priv const ACCENT: i32 = -1
+priv const SHADE: i32 = -2
+priv const GREEN: i32 = 0x56dd90
+priv const PANEL: i32 = 0x1c1c20
+priv const HOVER: i32 = 0x303034
+
+// Every hit region is registered next to the primitive that paints it.
+// Coordinates in expanded pages start at the lower edge of the menu bar.
+pub struct Pen {
+    x: f64
+    y: f64
+    hot: Action = .Nothing
+    tip: str = ""
+}
+pub fn Pen.hit(mut p: Pen, x: f64, y: f64, w: f64, h: f64, action: Action, tip: str) -> bool needs { Mac } {
+    if action != .Seek && action != .Volume && !tip.is_empty() { Mac.register(tip, x, y, w, h) }
+    if p.x >= x && p.x < x + w && p.y >= y && p.y < y + h {
+        p.hot = action
+        p.tip = tip.clone()
+        return true
+    }
+    false
+}
+pub fn Pen.symbol(mut p: Pen, x: f64, y: f64, diameter: f64, icon: str, size: f64, color: i32, action: Action, tip: str) needs { Mac } {
+    let r = diameter * 0.5
+    if p.hit(x - r, y - r, diameter, diameter, action, tip) {
+        Mac.rect(x - r, y - r, diameter, diameter, r, HOVER)
+    }
+    Mac.icon(icon, x, y, size, color)
+}
+pub fn Pen.pill(mut p: Pen, x: f64, y: f64, w: f64, h: f64, name: str, active: bool, action: Action) needs { Mac } {
+    let hover = p.hit(x, y, w, h, action, name)
+    let bg = if active { SHADE } else if hover { HOVER } else { PANEL }
+    Mac.rect(x, y, w, h, h / 2.0, bg)
+    Mac.text(name, x, y + h / 2.0, w, 12.5, 2, if active { ACCENT } else { WHITE }, 1)
+}
+priv fn tab(mut p: Pen, x: f64, y: f64, page: Page, active: Page, icon: str, name: str) needs { Mac } {
+    let hover = p.hit(x - 13.5, y - 13.5, 27.0, 27.0, .Tab { page }, name)
+    if page == active || hover {
+        Mac.rect(x - 12.5, y - 12.5, 25.0, 25.0, 12.5, if page == active { SHADE } else { PANEL })
+    }
+    Mac.icon(icon, x, y, 13.2, if page == active { ACCENT } else { SOFT })
+}
+priv fn battery(d: Device, x: f64, y: f64) needs { Mac } {
+    if d.battery < 0.0 { return }
+    let tint = if d.charging { GREEN } else if d.battery <= 0.2 { 0xff635a } else { WHITE }
+    Mac.rect(x, y - 5.5, 21.0, 11.0, 3.3, 0x808086)
+    Mac.rect(x + 1.0, y - 4.5, 19.0, 9.0, 2.3, 0)
+    Mac.rect(x + 22.0, y - 2.0, 1.5, 4.0, 0.75, 0x808086)
+    Mac.rect(x + 2.0, y - 3.5, 17.0 * d.battery, 7.0, 1.5, tint)
+    if d.plugged {
+        Mac.icon("bolt.fill", x + 10.5, y, 8.0, if d.battery >= 0.65 { 0 } else { WHITE })
+    }
+}
+priv fn header(mut p: Pen, s: Model, bar: f64, shift: f64) needs { Mac } {
+    let y = bar * 0.5 + 1.0
+    Mac.push()
+    Mac.translate(-shift, 0.0)
+    p.x += shift
+    tab(mut p, 27.0, y, .Today, s.page, "sun.horizon.fill", "Today")
+    tab(mut p, 54.0, y, .Player, s.page, "music.note", "Now Playing")
+    tab(mut p, 81.0, y, .Timer, s.page, "timer", "Timer")
+    tab(mut p, 108.0, y, .Calendar, s.page, "calendar", "Calendar")
+    Mac.translate(shift * 2.0, 0.0)
+    p.x -= shift * 2.0
+    if s.device.battery >= 0.0 {
+        Mac.text(percent(s.device.battery), 331.0, y, 35.0, 11.0, 2, SOFT, 2)
+        battery(s.device, 370.0, y)
+    }
+    p.symbol(407.0, y, 26.0, if s.sticky { "pin.fill" } else { "pin" }, 12.0,
+        if s.sticky { ACCENT } else { SOFT }, .Pin, if s.sticky { "Unpin" } else { "Keep open" })
+    p.symbol(434.0, y, 26.0, if s.page == .Options { "xmark" } else { "gearshape.fill" }, 13.0, SOFT,
+        .Tab { page: if s.page == .Options { .Today } else { .Options } },
+        if s.page == .Options { "Back to Today" } else { "Settings" })
+    Mac.pop()
+    p.x += shift
+    let _close = p.hit(123.0 - shift, 0.0, 208.0 + shift * 2.0, bar, .Close, "Collapse")
+}
+priv fn wave(x: f64, y: f64, time: f64, moving: bool, color: i32) needs { Mac } {
+    for i in 0..5 {
+        let k = i.to_f64()
+        let a = if moving { (time * 8.0 + k * 2.0).sin().abs() } else { 0.12 }
+        let h = 3.0 + a * (15.0 - (k - 2.0).abs() * 3.5)
+        Mac.rect(x + k * 4.0, y - h / 2.0, 2.4, h, 1.2, color)
+    }
+}
+// The foreground cover and animated bars remain visible in every mode.
+priv fn music_backdrop(s: Model, x: f64, y: f64, w: f64, h: f64, r: f64) needs { Mac } {
+    let choice = s.prefs.get(BACKDROP)
+    if choice == 0 {
+        Mac.rect(x, y, w, h, r, 0x000000)
+    } else {
+        let _image = Mac.image(if choice == 1 { 3 } else { 2 }, x, y, w, h, r)
+    }
+}
+priv fn cover(x: f64, y: f64, size: f64, active: bool) needs { Mac } {
+    if active && Mac.image(1, x, y, size, size, size * 0.21) == 1 { return }
+    Mac.rect(x, y, size, size, size * 0.23, SHADE)
+    Mac.arc(x + size * 0.5, y + size * 0.5, size * 0.36, size * 0.045, 1.0, ACCENT)
+    Mac.icon("music.note", x + size * 0.5, y + size * 0.5, size * 0.39, ACCENT)
+}
+priv fn bar_fill(x: f64, y: f64, w: f64, h: f64, level: f64, color: i32) needs { Mac } {
+    Mac.rect(x, y - h / 2.0, w, h, h / 2.0, 0x38383e)
+    Mac.rect(x, y - h / 2.0, w * level.clamp(0.0, 1.0), h, h / 2.0, color)
+}
+priv fn speaker(d: Device) -> str {
+    if d.muted > 0.0 || d.volume == 0.0 { "speaker.slash.fill" }
+    else if d.volume <= 0.32 { "speaker.wave.1.fill" }
+    else if d.volume <= 0.65 { "speaker.wave.2.fill" }
+    else { "speaker.wave.3.fill" }
+}
+priv fn transport(mut p: Pen, s: Model, x: f64, y: f64, gap: f64, size: f64) needs { Mac } {
+    p.symbol(x - gap, y, 34.0, "backward.fill", 15.0, WHITE, .Media { command: 1 }, "Previous")
+    p.symbol(x + gap, y, 34.0, "forward.fill", 15.0, WHITE, .Media { command: 3 }, "Next")
+    let r = size / 2.0
+    let hover = p.hit(x - r, y - r, size, size, .Media { command: 2 }, if s.playing { "Pause" } else { "Play" })
+    Mac.rect(x - r, y - r, size, size, r, if hover { ACCENT } else { WHITE })
+    Mac.icon(if s.playing { "pause.fill" } else { "play.fill" }, if s.playing { x } else { x + 1.0 }, y, size * 0.41, 0)
+}
