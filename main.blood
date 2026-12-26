@@ -95,8 +95,9 @@ priv fn smoke_step(mut s: Model, elapsed: f64) -> bool {
     true
 }
 
-priv fn run(smoke: bool) needs { Mac } {
+priv fn run(smoke: bool, incoming: bool) needs { Mac } {
     let start = Mac.start(0)
+    if incoming { Mac.calendar_import() }
     defer Mac.stop()
     Mac.local_time()
     let s = Model { device: sample(), prefs: Prefs.load() }
@@ -197,7 +198,7 @@ pub fn main() {
         if args.len() == 2 && args[0] == "--preview" {
             preview(args[1])
         } else {
-            run(args.len() == 1 && args[0] == "--smoke-test")
+            run(args.len() == 1 && args[0] == "--smoke-test", args.len() == 1 && args[0] == "--google-agenda-stdin")
         }
     }
 }

@@ -45,6 +45,8 @@ priv extern service Mac {
     fn read(key: i32, index: i32, mut data: [u8]) -> u64 = "INRead"
     fn calendar_refresh() = "INCalendarRefresh"
     fn calendar_status() -> i32 = "INCalendarStatus"
+    fn calendar_import() = "INCalendarImport"
+    fn calendar_choose() = "INCalendarChoose"
     fn connect() = "INCalendarConnect"
     fn events() -> i32 = "INCalendarCount"
     fn calendar_open(index: i32) = "INCalendarOpen"

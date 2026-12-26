@@ -1,8 +1,8 @@
 # Inlet
 
-A customizable Dynamic Island for Apple Silicon Macs. Hover at the top of your display to see the time, control playback, start a timer or check today's calendar. Move away and the panel folds around the camera. On a display without a notch, it becomes a floating pill.
+A customizable Dynamic Island for Apple Silicon Macs. Hover at the top of your display to see the time, control playback, start a timer or check your next meetings. Move away and the panel folds around the camera. On a display without a notch, it becomes a floating pill.
 
-**0.1.1 preview** · macOS 15 or later · Apple Silicon · English interface
+**0.1.2 preview** · macOS 15 or later · Apple Silicon · English interface
 
 <p>
   <img alt="Inlet showing the clock and playback controls over a dusk landscape" width="460" src="docs/images/today.png">
@@ -34,6 +34,18 @@ Volume, brightness, audio output, battery, Caps Lock and timer alerts stay besid
 
 Select a timer preset, adjust the duration with the minus and plus buttons and start it. The timer includes sleep time. Quitting Inlet ends the timer. The circular arrow resets it.
 
+## Calendar
+
+<img alt="Choosing a calendar in Inlet" width="460" src="docs/images/calendar.png">
+
+1. In **System Settings → Internet Accounts**, sign in to the Google account you want and enable Calendars.
+2. In Inlet, open **Calendar → Choose account** and enter the email address shown on your primary calendar. Inlet never asks for a password.
+3. Select **Allow calendar access**. EventKit requires full access even to read events. Inlet only requests events from the single matching calendar. It never writes to a calendar.
+
+The panel displays up to three ongoing or upcoming events over seven calendar days. The arrow opens today's calendar in your browser. Selecting a row opens its date with the selected account as a browser hint. Check the active browser account if you use several Google logins.
+
+Inlet matches the primary address to an exact calendar title on a Google or Gmail CalDAV source, then saves the calendar and source IDs on this Mac. A missing match, a custom account description or a changed ID may require reconnecting. Inlet never falls back to another calendar. Use the account name in the panel to change or disconnect it.
+
 ## Make it yours
 
 <img alt="Appearance preferences with landscape, color, idle and display selectors" width="460" src="docs/images/settings.png">
@@ -49,7 +61,7 @@ Changes take effect immediately. Try the [Quiet](profiles/Quiet.json), [Tide](pr
 
 Inlet has no account, analytics, remote service or update agent. Settings stay in macOS user defaults. Exported profiles contain only appearance and behavior choices. They cannot grant permissions, register login items, or include event and track details.
 
-- The month grid works without connecting Calendar. **Connect Calendar** asks macOS for full calendar access because EventKit requires that level to read events. Inlet only reads today's remaining events and displays up to three. Revoke access in System Settings → Privacy & Security → Calendars.
+- The month grid works without permission. Account details, calendar IDs and event data are excluded from preference exports. Event titles and times remain in memory. Revoke access in System Settings → Privacy & Security → Calendars. [Calendar data handling](docs/calendar.md) also covers optional one-time local snapshots.
 - **Now Playing** reads the current macOS media session, including YouTube in Firefox and other browsers that publish metadata. The app uses the title, artist, playback state, position and cover supplied by that session. The artwork or player icon stays on the left and the animated bars stay on the right. Both the banner and player default to pure black. Choose **Appearance → Music backdrop** to use your landscape or the cover as a background. Cover mode uses your landscape when artwork is missing. The animated bars indicate playback without recording audio. Inlet does not inspect browser tabs or history. Playback actions and seeking depend on what the player supports.
 - The app bundles [MediaRemote Adapter 0.9.1](https://github.com/ungive/mediaremote-adapter/tree/ca788dc4375c50433e64c7891a8002eda2018a3d) under its BSD 3-Clause license. It uses the system Perl executable and a private macOS media API. An OS update may affect support. The full license is included in the app resources.
 - When the system session is unavailable, Music and Spotify can announce tracks locally. Their fallback controls may request Automation access. Other players have best-effort system media keys. No separate player extension is required.

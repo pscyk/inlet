@@ -41,34 +41,56 @@ priv fn month_grid() needs { Mac } {
     }
 }
 
+// Only the explicitly selected Google calendar can provide agenda rows.
+// The month grid and Google web shortcut remain useful before permission.
 priv fn calendar(mut p: Pen, preview: bool) needs { Mac } {
     month_grid()
-    Mac.rect(227.0, 17.0, 1.0, 164.0, 0.0, 0x2c2c32)
-    Mac.text("Today", 248.0, 22.0, 130.0, 16.0, 3, WHITE, 0)
-    p.symbol(417.0, 22.0, 28.0, "arrow.up.right", 13.0, DIM, .Open { index: -1 }, "Open Calendar")
-    let access: i32 = if preview { 0 } else { Mac.calendar_status() }
-    if access == 0 || access == 1 {
-        Mac.icon("calendar.badge.clock", 267.0, 65.0, 22.0, ACCENT)
-        Mac.text("See today’s events", 248.0, 99.0, 192.0, 14.0, 2, WHITE, 0)
-        Mac.text("Inlet only reads your events", 248.0, 119.0, 192.0, 12.0, 1, DIM, 0)
-        p.pill(248.0, 142.0, 178.0, 32.0, if access == 1 { "Calendar permissions" } else { "Connect Calendar" }, true, .Connect)
-    } else if access == 2 {
-        Mac.text("Loading events…", 248.0, 84.0, 180.0, 13.0, 1, DIM, 0)
+    Mac.rect(227.0, 17.0, 1.0, 173.0, 0.0, 0x2c2c32)
+    Mac.text("Calendar", 245.0, 21.0, 153.0, 15.5, 3, WHITE, 0)
+    p.symbol(419.0, 21.0, 27.0, "arrow.up.right", 13.0, DIM, .Open { index: -1 }, "Open Calendar")
+    let access: i32 = if preview { 5 } else { Mac.calendar_status() }
+    let address = if preview { "" } else { read_text(12, 0) }
+    let selected = if address.is_empty() { "Choose account" } else { address }
+    let change_account = p.hit(242.0, 32.0, 198.0, 23.0, .ChooseCalendar, "Choose calendar")
+    Mac.text(selected, 245.0, 43.0, 164.0, 11.5, 1, if change_account { WHITE } else { ACCENT }, 0)
+    Mac.icon("chevron.down", 419.0, 43.0, 9.0, ACCENT)
+    if access == 2 {
+        Mac.text("Loading calendar…", 245.0, 108.0, 188.0, 13.0, 1, DIM, 0)
+    } else if access != 3 && access != 6 {
+        let missing = access == 4
+        let title = if missing { "Calendar unavailable" } else { "See your next 7 days" }
+        let hint = if missing { "Check calendar sync on Mac" } else { "Inlet only reads your events" }
+        let button = match access {
+            0 => "Allow calendar access",
+            1 => "Calendar permissions",
+            4 => "Internet Accounts",
+            _ => "Choose account",
+        }
+        Mac.icon("calendar.badge.clock", 263.0, 79.0, 21.0, ACCENT)
+        Mac.text(title, 245.0, 109.0, 193.0, 14.0, 2, WHITE, 0)
+        Mac.text(hint, 245.0, 129.0, 193.0, 12.0, 1, DIM, 0)
+        p.pill(245.0, 152.0, 184.0, 30.0, button, true, .Connect)
     } else if Mac.events() == 0 {
-        Mac.icon("checkmark.circle.fill", 264.0, 72.0, 21.0, GREEN)
-        Mac.text("You’re all caught up", 248.0, 108.0, 185.0, 14.0, 2, WHITE, 0)
-        Mac.text("No more events today", 248.0, 128.0, 186.0, 12.0, 1, DIM, 0)
+        Mac.icon("checkmark.circle.fill", 264.0, 87.0, 21.0, GREEN)
+        Mac.text("No upcoming events", 245.0, 122.0, 189.0, 14.0, 2, WHITE, 0)
+        Mac.text("Next seven days", 245.0, 142.0, 186.0, 12.0, 1, DIM, 0)
     } else {
         let count = std.num.min(Mac.events(), 3).to_u64()
         for i in 0..count {
-            let y = 63.0 + i.to_f64() * 49.0
+            let y = 71.0 + i.to_f64() * 40.0
             let n = i.to_i32()
-            if p.hit(242.0, y - 19.0, 195.0, 46.0, .Open { index: n }, "Open event") {
-                Mac.rect(242.0, y - 19.0, 195.0, 46.0, 9.0, PANEL)
+            let title = read_text(10, n)
+            let time = read_text(11, n)
+            if p.hit(240.0, y - 16.0, 197.0, 39.5, .Open { index: n }, "$title  ·  $time") {
+                Mac.rect(240.0, y - 16.0, 197.0, 39.5, 9.0, PANEL)
             }
-            Mac.rect(249.0, y - 11.0, 3.0, 30.0, 1.5, ACCENT)
-            Mac.text(read_text(10, n), 261.0, y - 4.0, 165.0, 13.0, 2, WHITE, 0)
-            Mac.text(read_text(11, n), 261.0, y + 13.0, 165.0, 11.5, 1, DIM, 0)
+            Mac.rect(246.0, y - 11.0, 3.0, 30.0, 1.5, ACCENT)
+            Mac.text(title, 258.0, y - 4.0, 173.0, 13.0, 2, WHITE, 0)
+            Mac.text(time, 258.0, y + 13.0, 173.0, 11.5, 1, DIM, 0)
         }
+    }
+    if access == 6 {
+        Mac.text(read_text(13, 0), 245.0, 186.0, 111.0, 11.0, 1, DIM, 0)
+        p.pill(359.0, 175.0, 71.0, 22.0, "Sync", true, .Connect)
     }
 }

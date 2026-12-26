@@ -58,7 +58,14 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
         },
         .Adjust { minutes } => s.timer.adjust(minutes),
         .Choose { minutes } => s.timer.set(minutes.to_f64() * 60.0),
-        .Connect => Mac.connect(),
+        .ChooseCalendar => {
+            Mac.calendar_choose()
+            s.settings_hold = Mac.now() + 2.0
+        },
+        .Connect => {
+            Mac.connect()
+            s.settings_hold = Mac.now() + 3.0
+        },
         .Open { index } => Mac.calendar_open(index),
         .Setting { index, value } => {
             s.prefs.set(index, value)

@@ -11,7 +11,7 @@ pub enum Action {
     Nothing, Reveal, Close, Pin, Tab { page: Page }, Quit,
     Media { command: i32 }, Seek, Mute, Volume,
     Start, Reset, Adjust { minutes: i32 }, Choose { minutes: i32 },
-    Connect, Open { index: i32 }, Setting { index: u64, value: i32 }, Section { index: i32 },
+    Connect, ChooseCalendar, Open { index: i32 }, Setting { index: u64, value: i32 }, Section { index: i32 },
     Login, Import, Export, Restore
 }
 
