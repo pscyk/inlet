@@ -2,7 +2,7 @@
 
 A customizable Dynamic Island for Apple Silicon Macs. Hover at the top of your display to see the time, control playback, start a timer or check your next meetings. Move away and the panel folds around the camera. On a display without a notch, it becomes a floating pill.
 
-**0.1.2 preview** · macOS 15 or later · Apple Silicon · English interface
+**0.2.0 preview** · macOS 15 or later · Apple Silicon · English interface
 
 <p>
   <img alt="Inlet showing the clock and playback controls over a dusk landscape" width="460" src="docs/images/today.png">
@@ -32,7 +32,21 @@ Open Inlet.app. It lives at the top of the screen and has no Dock icon. **Right-
 
 Volume, brightness, audio output, battery, Caps Lock and timer alerts stay beside the notch. A newly playing title briefly expands below it with the track and artist. Browsers can also report videos as tracks. Disable these banners in **Alerts** while keeping the compact indicator and manual playback controls.
 
-Select a timer preset, adjust the duration with the minus and plus buttons and start it. The timer includes sleep time. Quitting Inlet ends the timer. The circular arrow resets it.
+### Shortcuts
+
+Turn on **General → Open and pin Inlet with ⌃⌥I** to use Control-Option-I from another app. The shortcut is off by default. If another app already owns it, Inlet leaves it alone. Option-click also works without a global shortcut.
+
+- Press 1–4 for Today, Player, Timer or Calendar. Command-comma toggles Settings. Escape closes the panel.
+- Tab to the seek bar and use left or right to move ten seconds. On the volume slider the same keys adjust volume by five percentage points.
+- Enable **Behavior → Swipe closed island to skip tracks** to change tracks without opening the panel. Swipe left for next or right for previous. This is independent of swiping between open tabs. A timer or active system alert takes priority.
+
+### Timer
+
+<img alt="An active timer with adjustment buttons and an estimated finish time" width="460" src="docs/images/timer.png">
+
+Choose a preset and adjust it from 1 to 99 minutes. While the timer runs, subtract a minute or add one or five. Reset returns to your original selection. The timer survives sleep, quit and relaunch. Paused timers stay paused. If the timer finishes while Inlet is closed, it does not sound a late alarm. Changing the system clock while the app is closed can change the restored remaining time.
+
+If you pin another tab, a small completion message appears in the battery area so you can finish what you are doing. The next time you open the island, a finished timer no longer takes priority over music.
 
 ## Calendar
 
@@ -43,6 +57,10 @@ Select a timer preset, adjust the duration with the minus and plus buttons and s
 3. Select **Allow calendar access**. EventKit requires full access even to read events. Inlet only requests events from the single matching calendar. It never writes to a calendar.
 
 The panel displays up to three ongoing or upcoming events over seven calendar days. The arrow opens today's calendar in your browser. Selecting a row opens its date with the selected account as a browser hint. Check the active browser account if you use several Google logins.
+
+**Alerts → Next event on Today and 5-minute alert** is optional. It shows the next timed event within 24 hours on Today. A short cue beside the camera shows just a calendar icon and the remaining minutes. It uses the live linked calendar. Snapshots, all-day events and past meetings cannot trigger reminders.
+
+<img alt="An example event on the right of the Today landscape" width="460" src="docs/images/upcoming.png">
 
 Inlet matches the primary address to an exact calendar title on a Google or Gmail CalDAV source, then saves the calendar and source IDs on this Mac. A missing match, a custom account description or a changed ID may require reconnecting. Inlet never falls back to another calendar. Use the account name in the panel to change or disconnect it.
 
@@ -59,7 +77,7 @@ Changes take effect immediately. Try the [Quiet](profiles/Quiet.json), [Tide](pr
 
 ## Data and permissions
 
-Inlet has no account, analytics, remote service or update agent. Settings stay in macOS user defaults. Exported profiles contain only appearance and behavior choices. They cannot grant permissions, register login items, or include event and track details.
+Inlet has no account, analytics, remote service or update agent. Settings and timer state stay in macOS user defaults. Exported profiles contain only appearance and behavior choices. They cannot grant permissions, register login items, or include event and track details.
 
 - The month grid works without permission. Account details, calendar IDs and event data are excluded from preference exports. Event titles and times remain in memory. Revoke access in System Settings → Privacy & Security → Calendars. [Calendar data handling](docs/calendar.md) also covers optional one-time local snapshots.
 - **Now Playing** reads the current macOS media session, including YouTube in Firefox and other browsers that publish metadata. The app uses the title, artist, playback state, position and cover supplied by that session. The artwork or player icon stays on the left and the animated bars stay on the right. Both the banner and player default to pure black. Choose **Appearance → Music backdrop** to use your landscape or the cover as a background. Cover mode uses your landscape when artwork is missing. The animated bars indicate playback without recording audio. Inlet does not inspect browser tabs or history. Playback actions and seeking depend on what the player supports.
@@ -80,17 +98,20 @@ The first package build fetches the pinned media adapter source archive and chec
 
 `make dmg` creates a drag-to-Applications installer at `.build/Inlet.dmg` and verifies it on a fresh read-only mount. Use `make dmg DMG=.build/Inlet-next.dmg` to keep a previous image.
 
-`make verify` runs the Blood tests, isolated native settings and playback tests, checks, lint, strict native compilation, release build, local packaging, preview rendering and signature verification. `make app` builds just the local app. `make smoke` briefly exercises the actual panel on your desktop without issuing playback or volume commands.
+`make verify` runs the Blood tests, isolated native settings and playback tests, checks, lint, strict native compilation, release build, local packaging, preview rendering and signature verification. `make app` builds just the local app. `make smoke` briefly exercises the actual panel on your desktop with synthetic media and device state.
+
+`make benchmark` runs four offscreen playback scenarios. `make installer-test DMG=.build/QA.dmg` mounts an image, copies the app to a fresh path with spaces and reruns checks after ejecting the image. Pick a new DMG filename for each run. See [the test report](docs/qa.md) for the measured results and remaining release checks.
 
 The local build is ad hoc signed for development. Follow [the distribution guide](docs/release.md) to prepare a Developer ID signed, notarized download. No publishing or notarization happens during a local build.
 
 ## Source map
 
-The entry point, state machine, layout, drawing commands, settings, interaction and animations are written in Blood. The Objective-C files in `native/` bridge AppKit, system services and the accessibility tree. There is no browser or JavaScript runtime.
+Blood handles the entry point, state machine, layout, drawing, interaction, settings and transitions. The Objective-C files in `native/` connect to AppKit, system services, accessibility and Core Animation. The playback bars animate on their own layer. There is no browser or JavaScript runtime.
 
 | Files | Role |
 | --- | --- |
 | `main.blood`, `model.blood`, `events.blood` | Event loop, countdown, alerts, gestures and actions |
+| `timer.blood`, `glance.blood`, `quick.blood`, `interaction.blood` | Timer recovery, calendar cues, shortcuts and click handling |
 | `island.blood`, `controls.blood`, `today.blood`, `pages.blood` | Geometry, compact activities, tabs, control drawing and hit testing |
 | `landscape.blood` | Procedurally drawn scenery, cached at launch and on theme changes |
 | `preferences.blood`, `settings.blood` | Option schema, defaults and settings UI |

@@ -319,6 +319,41 @@ static NSArray<INAppointment *> *visibleRows(void) {
     }
     return rows;
 }
+// Only the selected, currently authorized live calendar can drive reminders.
+// An imported snapshot may be obsolete and is never used for this purpose.
+typedef struct { double start, seconds; } INUpcomingTime;
+
+static INAppointment *nextTimedEvent(NSArray<INAppointment *> *events, NSDate *now) {
+    for (INAppointment *entry in events) {
+        if (entry.allDay) continue;
+        double seconds = [entry.start timeIntervalSinceDate:now];
+        if (seconds > 0 && seconds < 86400) return entry;
+    }
+    return nil;
+}
+
+static INAppointment *liveUpcoming(NSDate *now) {
+    if (status != Ready || !rows.count || !account().length || !hasAccess()) return nil;
+    return nextTimedEvent(rows, now);
+}
+
+void INUpcoming(INUpcomingTime *sample) {
+    NSDate *now = NSDate.date;
+    INAppointment *entry = liveUpcoming(now);
+    *sample = (INUpcomingTime){entry.start.timeIntervalSince1970, [entry.start timeIntervalSinceDate:now]};
+}
+
+// The compact UI never asks for a title. Revalidate at draw time so a
+// permission change or calendar refresh cannot leave stale text on Today.
+uint64_t INUpcomingTitle(double start, void *out, size_t capacity) {
+    INAppointment *entry = liveUpcoming(NSDate.date);
+    if (!entry || entry.start.timeIntervalSince1970 != start) return 0;
+    NSUInteger used = 0;
+    [entry.title getBytes:out maxLength:capacity usedLength:&used encoding:NSUTF8StringEncoding options:0
+                    range:NSMakeRange(0,entry.title.length) remainingRange:NULL];
+    return used;
+}
+
 int INCalendarCount(void) { return (int)visibleRows().count; }
 static INAppointment *appointment(int index) {
     NSArray *visible = visibleRows();

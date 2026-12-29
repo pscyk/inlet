@@ -4,12 +4,14 @@ pub fn Model.read_player(mut s: Model, now: f64) needs { Mac } {
     Mac.refresh_music()
     let title = read_text(6, 0)
     let fresh = !title.is_empty() && title != s.track
+    if title != s.track && s.dragging == .Seek { s.dragging = .Nothing }
     s.track = title
     s.artist = read_text(7, 0)
     s.source = read_text(8, 0)
     s.playing = Mac.music(0) > 0.0
     s.length = Mac.music(2)
     if s.dragging != .Seek { s.position = Mac.music(1) }
+    if !s.playing && s.notice == .Track { s.notice = .None }
     if fresh && s.playing && !s.open && s.prefs.on(TRACK) { s.show(.Track, now) }
 }
 
@@ -30,6 +32,13 @@ pub fn Model.slide(mut s: Model, x: f64, commit: bool) needs { Mac } {
 pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Mac } {
     match action {
         .Nothing => {},
+        .Options => s.settings(),
+        .Learn => {
+            s.intro = false
+            s.settings()
+            s.section = 1
+        },
+        .Dismiss => s.intro = false,
         .Quit => return false,
         .Reveal => {
             s.reveal(e.now, 0.6)
@@ -37,7 +46,11 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
         },
         .Close => s.close(),
         .Pin => s.sticky = !s.sticky,
-        .Tab { page } => s.page = page,
+        .Tab { page } => {
+            s.page = page
+            if page == .Timer && s.notice == .Done { s.notice = .None }
+            s.reset_until = 0.0
+        },
         .Media { command } => Mac.control(command, 0.0),
         .Mute => {
             Mac.mute()
@@ -45,19 +58,28 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
         },
         .Volume => {
             s.dragging = .Volume
-            s.slide(e.x + 228.0, false)
+            s.slide(e.x + 228.0, e.kind == 11)
         },
         .Seek => {
             s.dragging = .Seek
-            s.slide(e.x + 228.0, false)
+            s.slide(e.x + 228.0, e.kind == 11)
         },
-        .Start => s.timer.toggle(e.now),
+        .Start => {
+            s.timer.toggle(e.now)
+            s.timer.save()
+        },
         .Reset => {
-            let n = s.timer.length
-            s.timer.set(n)
+            s.timer.reset()
+            s.timer.save()
         },
-        .Adjust { minutes } => s.timer.adjust(minutes),
-        .Choose { minutes } => s.timer.set(minutes.to_f64() * 60.0),
+        .Adjust { minutes } => {
+            s.timer.adjust(minutes)
+            s.timer.save()
+        },
+        .Choose { minutes } => {
+            s.timer.choose(minutes)
+            s.timer.save()
+        },
         .ChooseCalendar => {
             Mac.calendar_choose()
             s.settings_hold = Mac.now() + 2.0
@@ -68,6 +90,10 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
         },
         .Open { index } => Mac.calendar_open(index),
         .Setting { index, value } => {
+            if index == SHORTCUT {
+                s.shortcut_failed = Mac.shortcut(value) == 0
+                if s.shortcut_failed { return true }
+            }
             s.prefs.set(index, value)
             Mac.save(key(index), s.prefs.get(index))
             if index == ACCENT_KEY || index == SCENE || index == SCREEN { s.prefs.apply() }
@@ -89,8 +115,11 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
         },
         .Restore => {
             if e.now < s.reset_until {
+                let still_active = Mac.shortcut(0) == 0
+                s.shortcut_failed = still_active
                 s.prefs = Prefs {}
-                for i in 0..OPTION_COUNT { Mac.save(key(i), 0) }
+                if still_active { s.prefs.set(SHORTCUT, 1) }
+                for i in 0..OPTION_COUNT { Mac.save(key(i), s.prefs.get(i)) }
                 s.prefs.apply()
                 s.reset_until = 0.0
             } else { s.reset_until = e.now + 4.0 }
@@ -104,8 +133,8 @@ pub fn Model.gesture(mut s: Model, e: Event) needs { Mac } {
     if e.kind == 4 {
         if s.open && s.page == .Options { s.close() }
         else {
-            s.reveal(e.now, 1.0)
-            s.page = .Options
+            if !s.open { s.reveal(e.now, 1.0) }
+            s.settings()
         }
     }
     if e.kind == 5 && s.prefs.on(SCROLL) && s.device.volume >= 0.0 && (!s.open || s.page == .Player) {
@@ -116,19 +145,22 @@ pub fn Model.gesture(mut s: Model, e: Event) needs { Mac } {
             s.show(.Volume, e.now)
         }
     }
-    if e.kind == 6 && s.prefs.on(SWIPE) && s.open && e.now >= s.swipe_at {
-        if e.now - s.swipe_at > 0.25 { s.swipe = 0.0 }
-        s.swipe += e.delta
-        s.swipe_at = e.now
-        if s.swipe.abs() > 30.0 {
-            let forward = s.swipe < 0.0
-            s.cycle(forward)
-            s.swipe_at = e.now + 0.32
-            s.swipe = 0.0
+    if e.kind == 19 { s.begin_gesture() }
+    if e.kind == 6 {
+        let command = s.horizontal(e.delta, e.now)
+        if command != 0 {
+            Mac.control(command, 0.0)
+            if s.prefs.on(HAPTIC) { Mac.haptic() }
+            s.show(if command == 3 { .Next } else { .Previous }, e.now)
         }
     }
+    if e.kind == 13 && s.open && s.sticky {
+        s.close()
+        return
+    }
+    if e.kind >= 14 && e.kind <= 18 { s.keyboard_page(e.kind) }
     if e.kind == 9 { s.reveal(e.now, 4.0) }
-    if e.kind == 10 {
+    if e.kind == 10 || e.kind == 13 {
         if !s.open { s.reveal(e.now, 1.0) }
         s.sticky = true
         Mac.keyboard(1)

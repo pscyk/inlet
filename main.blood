@@ -59,6 +59,9 @@ priv fn preview(dir: str) needs { Mac } {
         s.size = s.target(e)
         let _alert = draw(s, e, "$dir/${alert_names[j]}.png")
     }
+    s.notice = .Next
+    s.size = s.target(e)
+    let _skip = draw(s, e, "$dir/skip.png")
     s.page = .Player
     s.open = true
     s.notice = .None
@@ -66,16 +69,39 @@ priv fn preview(dir: str) needs { Mac } {
     s.position = 104.0
     s.size = s.target(e)
     let _music = draw(s, e, "$dir/now-playing.png")
+    s.notice = .Done
+    let _pinned_complete = draw(s, e, "$dir/finished-pinned.png")
+    s.notice = .None
     s.prefs.set(BACKDROP, 1)
     let _scene_player = draw(s, e, "$dir/scene-player.png")
     s.prefs.set(BACKDROP, 0)
+    s.prefs.set(UPCOMING, 1)
+    s.page = .Today
+    s.upcoming = Upcoming { start: 1000.0, seconds: 720.0 }
+    s.size = s.target(e)
+    let _card = draw(s, e, "$dir/upcoming.png")
     s.open = false
+    let _cue = s.observe_event(Upcoming { start: 1000.0, seconds: 299.0 }, e.now)
+    s.size = s.target(e)
+    let _side = draw(s, e, "$dir/upcoming-cue.png")
+    s.prefs.set(UPCOMING, 0)
+    s.upcoming = Upcoming {}
+    s.notice = .None
     s.track = ""
     s.artist = ""
     s.source = ""
     s.playing = false
     e.notch = 0.0
     e.bar = 32.0
+    s.notice = .Track
+    s.track = "Sunrise over the inlet"
+    s.artist = "Inlet demo"
+    s.playing = true
+    s.size = s.target(e)
+    let _track_pill = draw(s, e, "$dir/floating-track.png")
+    s.track = ""
+    s.artist = ""
+    s.playing = false
     s.notice = .Light
     s.size = s.target(e)
     let _f = draw(s, e, "$dir/pill.png")
@@ -83,6 +109,9 @@ priv fn preview(dir: str) needs { Mac } {
     s.page = .Today
     s.size = s.target(e)
     let _g = draw(s, e, "$dir/floating.png")
+    s.intro = true
+    s.size = s.target(e)
+    let _intro = draw(s, e, "$dir/intro.png")
 }
 
 // Exercise real panel resizing and event dispatch without changing any
@@ -95,17 +124,38 @@ priv fn smoke_step(mut s: Model, elapsed: f64) -> bool {
     true
 }
 
+// Playback bars animate independently of the bitmap. Only redraw when
+// visible data changes, at countdown boundaries or during a transition.
+pub fn redraw_interval(s: Model) -> f64 {
+    if s.timer.running() { return 0.2 }
+    if s.open { return 1.0 }
+    30.0
+}
+
 priv fn run(smoke: bool, incoming: bool) needs { Mac } {
-    let start = Mac.start(0)
-    if incoming { Mac.calendar_import() }
+    let start = Mac.start(if smoke { 2 } else { 0 })
     defer Mac.stop()
+    if start < 0.0 { return }
+    if incoming { Mac.calendar_import() }
     Mac.local_time()
-    let s = Model { device: sample(), prefs: Prefs.load() }
+    let s = if smoke {
+        Model { preview: true, device: Device { battery: 0.84, volume: 0.5 }, playing: true,
+            track: "Inlet demo", artist: "Smoke test", length: 218.0, position: 77.0 }
+    } else { Model { device: sample(), prefs: Prefs.load() } }
     s.prefs.apply()
+    if !smoke {
+        s.intro = Mac.setting("tipDismissed", 0) == 0
+        if s.prefs.get(SHORTCUT) == 1 && Mac.shortcut(1) == 0 {
+            s.shortcut_failed = true
+            s.prefs.set(SHORTCUT, 0)
+            Mac.save(key(SHORTCUT), 0)
+        }
+    }
     let e = Event {}
     Mac.poll(0.0, mut e)
+    if !smoke { s.timer = Countdown.load(e.now) }
     s.size = s.target(e)
-    s.read_player(e.now)
+    if !smoke { s.read_player(e.now) }
     let last = start
     let next_sensor = start
     let next_info = start
@@ -113,6 +163,7 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
     let next_draw = start
     let wait = 0.0
     let force = true
+    let hint_seen = false
     while true {
         Mac.poll(wait, mut e)
         let now = e.now
@@ -134,13 +185,12 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             s.notice = .None
             dirty = true
         }
-        if s.timer.tick(now) {
-            if s.open { s.page = .Timer }
-            else { s.show(.Done, now) }
+        if s.tick_timer(now) {
+            s.timer.save()
             if s.prefs.on(SOUND) { Mac.chime() }
             dirty = true
         }
-        if now >= next_sensor {
+        if !smoke && now >= next_sensor {
             Mac.sensors()
             let snapshot = sample()
             let n = change(s.device, snapshot, s.prefs)
@@ -152,7 +202,7 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             next_sensor = now + 0.16
         }
         let received = Mac.music_updates()
-        if now >= next_info || received != media_revision {
+        if !smoke && (now >= next_info || received != media_revision) {
             if received != media_revision {
                 dirty = true
                 media_revision = received
@@ -162,7 +212,11 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             let old_track = !s.track.is_empty()
             s.read_player(now)
             if was_playing != s.playing || old_track != !s.track.is_empty() { dirty = true }
-            if s.open && s.page == .Calendar { Mac.calendar_refresh() }
+            let watch = !smoke && s.prefs.get(UPCOMING) == 1
+            if watch || (s.open && s.page == .Calendar) { Mac.calendar_refresh() }
+            let upcoming = Upcoming {}
+            if watch { Mac.upcoming(mut upcoming) }
+            if s.observe_event(upcoming, now) { dirty = true }
             next_info = now + 1.0
         }
         if !s.prefs.on(REDUCE) { e.reduced = 1 }
@@ -174,19 +228,25 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
         }
         let moving = s.size.w != goal.w || s.size.h != goal.h || s.size.reveal != goal.reveal
         let animating = s.size.follow(goal, dt, e.reduced != 0)
-        let wave = s.playing && e.reduced == 0 && ((s.open && s.page == .Player) || (!s.open && !s.timer.active()))
         if dirty || moving {
             let action = draw(s, e, "")
-            next_draw = now + if wave { 0.05 } else if s.timer.running() { 0.2 } else if s.open { 1.0 } else { 30.0 }
-            if e.kind == 1 || e.kind == 11 {
+            let accepted = s.accept_click(action, e.kind)
+            if s.saw_tip(action, accepted) { hint_seen = true }
+            next_draw = now + redraw_interval(s)
+            if accepted {
                 if !s.activate(action, e) { break }
                 if e.kind == 11 && s.open && action != .Pin { s.sticky = true }
                 if s.page == .Calendar && s.open { Mac.calendar_refresh() }
                 force = true
             }
         }
+        if hint_seen && !s.tip_visible() {
+            Mac.save("tipDismissed", 1)
+            s.intro = false
+            hint_seen = false
+        }
         if !s.open && (dirty || moving) { Mac.keyboard(0) }
-        wait = if force { 0.0 } else if animating { 0.014 } else if wave || smoke { 0.045 }
+        wait = if force { 0.0 } else if animating { 0.014 } else if smoke { 0.045 }
             else if s.entered > 0.0 && !s.open && !s.blocked { 0.035 }
             else { 0.16 }
     }

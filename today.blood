@@ -8,9 +8,12 @@ priv fn today(mut p: Pen, s: Model) needs { Mac } {
     let offset = 39.0 + Mac.text_width(hour, 40.0, 11)
     Mac.text(period, offset, 53.0, 52.0, 14.0, 10, 0xffe0cd, 0)
     Mac.text(read_text(2, 0), 36.0, 79.0, 210.0, 13.0, 2, 0xffe9e1, 0)
-    if p.hit(16.0, 6.0, 424.0, 104.0, .Tab { page: .Calendar }, "Show Calendar") {
+    let next = upcoming_title(s)
+    let left = if next.is_empty() { 424.0 } else { 228.0 }
+    if p.hit(16.0, 6.0, left, 104.0, .Tab { page: .Calendar }, "Show Calendar") && next.is_empty() {
         Mac.icon("arrow.up.right", 418.0, 24.0, 12.0, WHITE)
     }
+    if !next.is_empty() { event_card(mut p, next, s.upcoming.seconds) }
     if s.timer.active() {
         let hot = p.hit(20.0, 117.0, 251.0, 55.0, .Tab { page: .Timer }, "Show timer")
         Mac.arc(43.0, 144.0, 17.0, 3.0, 1.0, SHADE)
@@ -21,26 +24,27 @@ priv fn today(mut p: Pen, s: Model) needs { Mac } {
     } else {
         let empty = s.track.is_empty()
         let hot = p.hit(20.0, 117.0, 251.0, 55.0, if empty { .Media { command: 5 } } else { .Tab { page: .Player } },
-            if empty { "Open Music" } else { "Show player" })
+            if empty { "Open player" } else { "Show player" })
         cover(22.0, 124.0, 40.0, !empty)
         Mac.text(if empty { "Nothing playing" } else { s.track }, 75.0, 135.0, 196.0, 14.5, 2, if hot { ACCENT } else { WHITE }, 0)
-        Mac.text(if empty { "Open Music  ↗" } else if s.artist.is_empty() { s.source } else { s.artist }, 75.0, 154.0, 196.0, 12.0, 1, DIM, 0)
+        Mac.text(if empty { "Open player  ↗" } else if s.artist.is_empty() { s.source } else { s.artist }, 75.0, 154.0, 196.0, 12.0, 1, DIM, 0)
     }
     transport(mut p, s, 357.0, 144.0, 51.0, 39.0)
 }
 
 priv fn player(mut p: Pen, s: Model, e: Event) needs { Mac } {
     let empty = s.track.is_empty()
-    let tip = if empty { "Open Music" } else { "${s.track}  ·  ${s.source}" }
+    let tip = if empty { "Open player" } else { "${s.track}  ·  ${s.source}" }
     let hover = p.hit(20.0, 6.0, 362.0, 70.0, .Media { command: 5 }, tip)
     music_backdrop(s, 16.0, 4.0, 424.0, 76.0, 16.0)
     cover(28.0, 15.0, 54.0, !empty)
     Mac.text(if empty { "Now Playing" } else { s.track }, 95.0, 31.0, 242.0, 17.5, 3, if hover { ACCENT } else { WHITE }, 0)
-    let detail = if empty { "Open Music  ↗" } else if s.artist.is_empty() { s.source.clone() }
+    let detail = if empty { "Open player  ↗" } else if s.artist.is_empty() { s.source.clone() }
         else { "${s.artist}  ·  ${s.source}" }
     Mac.text(detail, 96.0, 54.0, 241.0, 13.0, 1, 0xe6e4eb, 0)
     wave(402.0, 42.0, e.now, s.playing && e.reduced == 0, ACCENT)
     let seek = s.length > 0.0 && p.hit(24.0, 83.0, 408.0, 22.0, .Seek, "Seek")
+    if s.length > 0.0 { Mac.slider(s.position, s.length, 10.0, media_time(s.position, s.length)) }
     let ratio = if s.length > 0.0 { s.position / s.length } else { 0.0 }
     bar_fill(24.0, 94.0, 408.0, if seek { 7.0 } else { 4.5 }, ratio, if seek { ACCENT } else { SOFT })
     Mac.text(if empty { "–:––" } else { media_time(s.position, s.length) }, 24.0, 110.0, 90.0, 11.0, 5, DIM, 0)
@@ -50,6 +54,7 @@ priv fn player(mut p: Pen, s: Model, e: Event) needs { Mac } {
         p.symbol(240.0, 147.0, 34.0, speaker(s.device), 15.5, WHITE, .Mute, "Mute or unmute")
         let slide = p.hit(265.0, 131.0, 121.0, 32.0, .Volume, "Volume")
         let v = if s.device.muted > 0.0 { 0.0 } else { s.device.volume }
+        Mac.slider(v, 1.0, 0.05, percent(v))
         bar_fill(265.0, 147.0, 121.0, if slide { 8.0 } else { 5.0 }, v, if slide { ACCENT } else { WHITE })
         Mac.text(percent(v), 391.0, 147.0, 41.0, 12.0, 5, SOFT, 2)
     } else {

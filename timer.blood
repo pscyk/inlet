@@ -1,0 +1,128 @@
+namespace inlet
+
+// The ring tracks this session's total. Reset and Start again use the
+// original selection, even after an extension or a subtraction.
+@derive(Copy)
+pub struct Countdown {
+    base: f64 = 1500.0
+    length: f64 = 1500.0
+    left: f64 = 1500.0
+    deadline: f64 = 0.0
+    paused: bool = false
+    finished: bool = false
+}
+
+pub fn Countdown.running(t: Countdown) -> bool { t.deadline > 0.0 }
+pub fn Countdown.active(t: Countdown) -> bool { t.running() || t.paused }
+
+pub fn Countdown.reset(mut t: Countdown) {
+    let base = t.base
+    t = Countdown { base, length: base, left: base }
+}
+pub fn Countdown.choose(mut t: Countdown, minutes: i32) {
+    // Ignore stale preset clicks after a timer starts, including while paused.
+    if t.active() { return }
+    t.base = minutes.to_f64().clamp(1.0, 99.0) * 60.0
+    t.reset()
+}
+pub fn Countdown.toggle(mut t: Countdown, now: f64) {
+    if t.running() {
+        if !t.tick(now) {
+            t.deadline = 0.0
+            t.paused = true
+        }
+        return
+    }
+    if t.finished { t.reset() }
+    t.paused = false
+    t.deadline = now + t.left
+}
+pub fn Countdown.tick(mut t: Countdown, now: f64) -> bool {
+    if !t.running() { return false }
+    t.left = (t.deadline - now).clamp(0.0, t.left)
+    if t.left > 0.0 { return false }
+    t.deadline = 0.0
+    t.finished = true
+    true
+}
+pub fn Countdown.can_adjust(t: Countdown, minutes: i32) -> bool {
+    let step = minutes.to_f64() * 60.0
+    let total = if t.active() { t.length } else { t.base }
+    total + step >= 60.0 && total + step <= 5940.0 && (!t.active() || t.left + step > 0.0)
+}
+pub fn Countdown.adjust(mut t: Countdown, minutes: i32) {
+    if !t.active() {
+        let revised = (t.base + minutes.to_f64() * 60.0).clamp(60.0, 5940.0)
+        t.base = revised
+        t.reset()
+        return
+    }
+    // Never partially apply a quick action or silently finish the session.
+    if !t.can_adjust(minutes) { return }
+    let step = minutes.to_f64() * 60.0
+    t.length += step
+    t.left += step
+    if t.running() { t.deadline += step }
+}
+
+// A zero remainder denotes an idle selection. A positive remainder with no
+// wall deadline denotes a paused session. Live timers always use continuous
+// time, which includes sleep and is unaffected by local clock adjustments.
+@repr(C)
+@derive(Copy)
+priv struct TimerRecord {
+    base: f64 = 0.0
+    length: f64 = 0.0
+    left: f64 = 0.0
+    end: f64 = 0.0
+}
+
+priv fn snapshot(t: Countdown, wall: f64) -> TimerRecord {
+    if !t.active() { return TimerRecord { base: t.base, length: t.base } }
+    TimerRecord {
+        base: t.base, length: t.length, left: t.left,
+        end: if t.running() { wall + t.left } else { 0.0 }
+    }
+}
+
+priv fn valid_duration(seconds: f64) -> bool {
+    seconds >= 60.0 && seconds <= 5940.0 && (seconds / 60.0).round() * 60.0 == seconds
+}
+
+priv fn restore_timer(record: TimerRecord, now: f64, wall: f64) -> Countdown {
+    if !valid_duration(record.base) { return Countdown {} }
+    let t = Countdown { base: record.base, length: record.base, left: record.base }
+    if !valid_duration(record.length) || !(record.left > 0.0 && record.left <= record.length)
+        || !(record.end >= 0.0) { return t }
+    if record.end == 0.0 {
+        t.paused = true
+        t.left = record.left
+    } else {
+        // Never sound an alarm for time that elapsed while Inlet was closed.
+        if record.end <= wall { return t }
+        t.left = (record.end - wall).min(record.left)
+        t.deadline = now + t.left
+    }
+    t.length = record.length
+    t
+}
+
+// Complete the same session at most once. A pending mouse release must
+// not fire the new Start again button that replaces Pause at expiry.
+pub fn Model.tick_timer(mut s: Model, now: f64) -> bool {
+    if !s.timer.tick(now) { return false }
+    if s.pressed == .Start { s.pressed = .Nothing }
+    if !s.open || s.page != .Timer { s.show(.Done, now) }
+    true
+}
+
+pub fn Countdown.save(t: Countdown) needs { Mac } {
+    Mac.timer_save(snapshot(t, Mac.wall_time()))
+}
+pub fn Countdown.load(now: f64) -> Countdown needs { Mac } {
+    let record = TimerRecord {}
+    Mac.timer_load(mut record)
+    let t = restore_timer(record, now, Mac.wall_time())
+    if record.end > 0.0 && !t.running() { t.save() }
+    t
+}

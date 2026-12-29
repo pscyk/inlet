@@ -20,6 +20,15 @@ static NSDictionary<NSString *, NSNumber *> *limits(void) {
     return keys;
 }
 
+// These actions affect another app, reveal a calendar title or reserve a
+// system shortcut. Only an explicit local choice may enable them, never a
+// profile import. Keep the version 2 portable format backward compatible.
+static NSNumber *localLimit(NSString *key) {
+    if ([key isEqual:@"upcomingEvent"] || [key isEqual:@"compactSkip"] ||
+        [key isEqual:@"keyboardShortcut"] || [key isEqual:@"tipDismissed"]) return @1;
+    return limits()[key];
+}
+
 static BOOL validInteger(NSNumber *number, NSNumber *maximum) {
     return maximum && [number isKindOfClass:NSNumber.class]
         && CFGetTypeID((__bridge CFTypeRef)number) == CFNumberGetTypeID()
@@ -34,14 +43,14 @@ static NSString *settingName(const void *key, size_t length) {
 
 int INSetting(const void *key, size_t length, int fallback) {
     NSString *name = settingName(key, length);
-    if (!name || !limits()[name]) return fallback;
+    if (!name || !localLimit(name)) return fallback;
     NSNumber *value = [NSUserDefaults.standardUserDefaults objectForKey:name];
-    return validInteger(value, limits()[name]) ? value.intValue : fallback;
+    return validInteger(value, localLimit(name)) ? value.intValue : fallback;
 }
 
 void INSetSetting(const void *key, size_t length, int value) {
     NSString *name = settingName(key, length);
-    if (name && validInteger(@(value), limits()[name]))
+    if (name && validInteger(@(value), localLimit(name)))
         [NSUserDefaults.standardUserDefaults setInteger:value forKey:name];
 }
 

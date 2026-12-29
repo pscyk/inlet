@@ -60,6 +60,11 @@ priv fn indicator(s: Model, e: Event, w: f64, y: f64) needs { Mac } {
     let n = s.notice
     let wing = ((w - e.notch) * 0.5).max(0.0)
     if wing < 30.0 { return }
+    if n == .Next || n == .Previous {
+        cover(11.0, y - 10.5, 21.0, true)
+        Mac.icon(if n == .Next { "forward.end.fill" } else { "backward.end.fill" }, w - 24.0, y, 13.0, ACCENT)
+        return
+    }
     if n == .Volume || n == .Light {
         let audio = n == .Volume
         let level = if !audio { d.brightness } else if d.muted > 0.0 { 0.0 } else { d.volume }
@@ -73,6 +78,7 @@ priv fn indicator(s: Model, e: Event, w: f64, y: f64) needs { Mac } {
     let color = if n == .Low { 0xff695e } else if n == .Power && d.plugged { GREEN } else { ACCENT }
     let icon = match n {
         .Done => "timer",
+        .Upcoming => "calendar",
         .Output => if d.headphones { "headphones" } else { "hifispeaker.fill" },
         .Caps => if d.caps { "capslock.fill" } else { "capslock" },
         .Low => "battery.25percent",
@@ -80,6 +86,7 @@ priv fn indicator(s: Model, e: Event, w: f64, y: f64) needs { Mac } {
     }
     let detail = match n {
         .Done => "Time’s up",
+        .Upcoming => cue_time(s.upcoming.seconds),
         .Output => if s.preview { "Headphones" } else { read_text(9, 0) },
         .Caps => if d.caps { "On" } else { "Off" },
         _ => percent(d.battery),
@@ -121,9 +128,10 @@ priv fn draw(s: Model, e: Event, path: str) -> Action needs { Mac } {
         if s.notice == .Track {
             let y = if e.notch > 0.0 { e.bar + 32.0 } else { h / 2.0 }
             track_banner(s, y, w)
+            if e.notch == 0.0 { wave(w - 49.0, y, e.now, s.playing && e.reduced == 0, ACCENT) }
         }
         Mac.pop()
-        Mac.register("Open Inlet", 0.0, 0.0, w, h)
+        Mac.register("Open Inlet", 0.0, 0.0, w, h, 0)
         p.hot = .Reveal
     }
     if fade > 0.35 {
@@ -134,7 +142,10 @@ priv fn draw(s: Model, e: Event, path: str) -> Action needs { Mac } {
         p.y -= e.bar
         Mac.translate(0.0, e.bar - (1.0 - fade) * 14.0)
         match s.page {
-            .Today => today(mut p, s),
+            .Today => {
+                today(mut p, s)
+                if s.tip_visible() { intro(mut p) }
+            },
             .Player => player(mut p, s, e),
             .Timer => timer_page(mut p, s.timer),
             .Calendar => calendar(mut p, s.preview),

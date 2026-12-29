@@ -17,8 +17,20 @@ pub struct Pen {
     hot: Action = .Nothing
     tip: str = ""
 }
+// State-dependent controls retain their identity across redraws. Other
+// buttons use their label and slot. Content from outside the app is not a key.
+priv fn identity(action: Action) -> u64 {
+    match action {
+        .Seek => 6, .Volume => 7,
+        .Options => 8, .Pin => 1, .Start => 2, .Restore => 3, .Login => 4, .Mute => 5,
+        .Media { command } => 10 + command.to_u64(),
+        .Setting { index, value } => if (index >= 7 && index < BACKDROP) || index >= UPCOMING { 100 + index }
+            else { 1000 + index * 10 + value.to_u64() },
+        _ => 0,
+    }
+}
 pub fn Pen.hit(mut p: Pen, x: f64, y: f64, w: f64, h: f64, action: Action, tip: str) -> bool needs { Mac } {
-    if action != .Seek && action != .Volume && !tip.is_empty() { Mac.register(tip, x, y, w, h) }
+    if !tip.is_empty() { Mac.register(tip, x, y, w, h, identity(action)) }
     if p.x >= x && p.x < x + w && p.y >= y && p.y < y + h {
         p.hot = action
         p.tip = tip.clone()
@@ -35,12 +47,14 @@ pub fn Pen.symbol(mut p: Pen, x: f64, y: f64, diameter: f64, icon: str, size: f6
 }
 pub fn Pen.pill(mut p: Pen, x: f64, y: f64, w: f64, h: f64, name: str, active: bool, action: Action) needs { Mac } {
     let hover = p.hit(x, y, w, h, action, name)
+    if active { Mac.selection(1) }
     let bg = if active { SHADE } else if hover { HOVER } else { PANEL }
     Mac.rect(x, y, w, h, h / 2.0, bg)
     Mac.text(name, x, y + h / 2.0, w, 12.5, 2, if active { ACCENT } else { WHITE }, 1)
 }
 priv fn tab(mut p: Pen, x: f64, y: f64, page: Page, active: Page, icon: str, name: str) needs { Mac } {
     let hover = p.hit(x - 13.5, y - 13.5, 27.0, 27.0, .Tab { page }, name)
+    if page == active { Mac.selection(1) }
     if page == active || hover {
         Mac.rect(x - 12.5, y - 12.5, 25.0, 25.0, 12.5, if page == active { SHADE } else { PANEL })
     }
@@ -68,20 +82,25 @@ priv fn header(mut p: Pen, s: Model, bar: f64, shift: f64) needs { Mac } {
     tab(mut p, 108.0, y, .Calendar, s.page, "calendar", "Calendar")
     Mac.translate(shift * 2.0, 0.0)
     p.x -= shift * 2.0
-    if s.device.battery >= 0.0 {
+    if s.notice == .Done && s.page != .Timer {
+        let hot = p.hit(333.0, y - 12.0, 60.0, 24.0, .Tab { page: .Timer }, "Time’s up. Show timer")
+        Mac.rect(333.0, y - 10.5, 60.0, 21.0, 10.5, SHADE)
+        Mac.text("Time’s up", 333.0, y, 60.0, 10.5, 2, if hot { WHITE } else { ACCENT }, 1)
+    } else if s.device.battery >= 0.0 {
         Mac.text(percent(s.device.battery), 331.0, y, 35.0, 11.0, 2, SOFT, 2)
         battery(s.device, 370.0, y)
     }
     p.symbol(407.0, y, 26.0, if s.sticky { "pin.fill" } else { "pin" }, 12.0,
         if s.sticky { ACCENT } else { SOFT }, .Pin, if s.sticky { "Unpin" } else { "Keep open" })
     p.symbol(434.0, y, 26.0, if s.page == .Options { "xmark" } else { "gearshape.fill" }, 13.0, SOFT,
-        .Tab { page: if s.page == .Options { .Today } else { .Options } },
-        if s.page == .Options { "Back to Today" } else { "Settings" })
+        .Options,
+        if s.page == .Options { "Back" } else { "Settings" })
     Mac.pop()
     p.x += shift
-    let _close = p.hit(123.0 - shift, 0.0, 208.0 + shift * 2.0, bar, .Close, "Collapse")
+    let _close = p.hit(129.0 - shift, 0.0, 196.0 + shift * 2.0, bar, .Close, "Collapse")
 }
 priv fn wave(x: f64, y: f64, time: f64, moving: bool, color: i32) needs { Mac } {
+    if moving && Mac.animate_wave(x, y, color) == 1 { return }
     for i in 0..5 {
         let k = i.to_f64()
         let a = if moving { (time * 8.0 + k * 2.0).sin().abs() } else { 0.12 }

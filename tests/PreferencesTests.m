@@ -90,6 +90,16 @@ static void testSnapshots(void) {
     assert(limits().count == 19);
     assert(INSetting("accent", 6, 99) == 99);
     NSData *empty = settingsData();
+    for (NSString *name in @[@"upcomingEvent", @"compactSkip", @"keyboardShortcut", @"tipDismissed"]) {
+        assert(INSetting(name.UTF8String,name.length,0) == 0);
+        INSetSetting(name.UTF8String,name.length,1);
+        assert(INSetting(name.UTF8String,name.length,0) == 1);
+        assert([settingsData() isEqual:empty]);
+        assert(applySettings(empty));
+        assert(INSetting(name.UTF8String,name.length,0) == 1);
+        INSetSetting(name.UTF8String,name.length,2);
+        assert(INSetting(name.UTF8String,name.length,0) == 1);
+    }
     INSetSetting("accent", 6, 5);
     INSetSetting("accent", 6, 6);
     INSetSetting("hidePower", 9, 1);

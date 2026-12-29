@@ -14,6 +14,8 @@ enum {
 static double values[SensorCount] = { -1, -1, -1, -1, -1, -1, -1, 0, -1 };
 static NSString *outputName;
 static AudioDeviceID output;
+static BOOL volumeOnly;
+static Float32 previousLevel;
 static BOOL audioDirty = YES, powerDirty = YES, displayDirty = YES;
 static CFAbsoluteTime nextAudioCheck, nextPowerCheck;
 static CGDirectDisplayID internalDisplay;
@@ -33,6 +35,11 @@ static BOOL readProperty(AudioObjectID device, Property key, void *result, UInt3
     UInt32 count = size;
     return device && AudioObjectGetPropertyData(device, &key, 0, NULL, &count, result) == noErr
         && count == size;
+}
+
+static BOOL writable(Property key) {
+    Boolean value = false;
+    return output && AudioObjectIsPropertySettable(output, &key, &value) == noErr && value;
 }
 
 static void (^const invalidateAudio)(UInt32, const Property *) = ^(__unused UInt32 n, __unused const Property *keys) {
@@ -84,15 +91,24 @@ static void refreshAudio(void) {
     readProperty(output, name, &label, sizeof(label));
     NSString *currentName = CFBridgingRelease(label) ?: @"";
     if (changed || ![currentName isEqualToString:outputName]) {
+        previousLevel = 0;
         outputName = currentName;
         values[OutputRevision]++;
         values[Headphones] = output ? isHeadphoneRoute(outputName) : -1;
     }
     Float32 level;
     UInt32 muted;
-    values[Volume] = readProperty(output, volume, &level, sizeof(level)) && isfinite(level)
+    values[Volume] = readProperty(output, volume, &level, sizeof(level)) && isfinite(level) && writable(volume)
         ? fmin(1, fmax(0, level)) : -1;
-    values[Mute] = readProperty(output, mute, &muted, sizeof(muted)) ? (muted != 0) : -1;
+    BOOL hasMute = readProperty(output, mute, &muted, sizeof(muted));
+    volumeOnly = values[Volume] >= 0 && (!hasMute || (!muted && !writable(mute)));
+    if (volumeOnly) {
+        if (values[Volume] > 0) previousLevel = values[Volume];
+        values[Mute] = values[Volume] == 0;
+    } else {
+        previousLevel = 0;
+        values[Mute] = hasMute ? (muted != 0) : -1;
+    }
 }
 
 static void invalidatePower(__unused void *context) {
@@ -177,22 +193,34 @@ static BOOL writeProperty(Property key, const void *value, UInt32 size) {
     return YES;
 }
 
-void INSetVolume(double value) {
-    if (!isfinite(value)) return;
-    refreshAudio();
-    if (values[Volume] < 0) return;
-    Float32 level = fmin(1, fmax(0, value));
-    if (!writeProperty(volume, &level, sizeof(level))) return;
+static void applyVolume(Float32 level) {
+    if (level != values[Volume] && !writeProperty(volume, &level, sizeof(level))) return;
     values[Volume] = level;
-    if (level > 0 && values[Mute] == 1) {
+    if (volumeOnly) {
+        if (level > 0) previousLevel = level;
+        values[Mute] = level == 0;
+    } else if (level > 0 && values[Mute] == 1 && writable(mute)) {
         UInt32 off = 0;
         if (writeProperty(mute, &off, sizeof(off))) values[Mute] = 0;
     }
 }
 
+void INSetVolume(double value) {
+    if (!isfinite(value)) return;
+    refreshAudio();
+    if (values[Volume] >= 0) applyVolume(fmin(1, fmax(0, value)));
+}
+
 void INToggleMute(void) {
     refreshAudio();
     if (values[Mute] < 0) return;
+    // Some USB outputs expose a writable volume but no mute switch. Restore
+    // only a known level from this route, never a guessed gain or another device's.
+    if (volumeOnly) {
+        applyVolume(values[Volume] > 0 ? 0 : previousLevel);
+        return;
+    }
+    if (!writable(mute)) return;
     UInt32 state = values[Mute] == 0;
     if (writeProperty(mute, &state, sizeof(state))) values[Mute] = state;
 }

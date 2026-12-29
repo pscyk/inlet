@@ -1,0 +1,159 @@
+namespace inlet
+
+// A physical swipe can produce many scroll events, including momentum.
+// Commit only once, after intent is clear. A new touch resets the latch.
+pub fn Model.horizontal(mut s: Model, delta: f64, now: f64) -> i32 {
+    if s.dragging != .Nothing || s.pressed != .Nothing { return 0 }
+    if s.swiped && now - s.swipe_at < 0.45 {
+        s.swipe_at = now
+        return 0
+    }
+    if s.open {
+        if !s.prefs.on(SWIPE) || s.page == .Options { return 0 }
+    } else {
+        if s.prefs.get(COMPACT_SKIP) == 0 || s.track.is_empty() || s.timer.active()
+            || side_notice(s.notice) { return 0 }
+        s.blocked = true
+    }
+    if now - s.swipe_at > 0.45 { s.begin_gesture() }
+    if s.swiped { return 0 }
+    if now - s.swipe_at > 0.2 || delta * s.swipe < 0.0 { s.swipe = 0.0 }
+    s.swipe_at = now
+    s.swipe += delta
+    if s.swipe.abs() < 38.0 { return 0 }
+    s.swiped = true
+    let forward = s.swipe < 0.0
+    if s.open {
+        s.cycle(forward)
+        return 0
+    }
+    if forward { 3 } else { 1 }
+}
+
+pub fn Model.begin_gesture(mut s: Model) {
+    s.swipe = 0.0
+    s.swiped = false
+    s.swipe_at = 0.0
+}
+
+pub fn Model.settings(mut s: Model) {
+    if s.page == .Options { s.page = s.return_page }
+    else {
+        s.return_page = s.page
+        s.page = .Options
+    }
+    s.reset_until = 0.0
+}
+
+pub fn Model.keyboard_page(mut s: Model, kind: i32) {
+    if kind == 18 { s.settings() }
+    else {
+        s.page = match kind {
+            14 => .Today, 15 => .Player, 16 => .Timer, 17 => .Calendar, _ => s.page,
+        }
+    }
+    if s.page == .Timer && s.notice == .Done { s.notice = .None }
+    s.dragging = .Nothing
+    s.pressed = .Nothing
+}
+
+pub fn Model.tip_visible(s: Model) -> bool {
+    s.intro && s.page == .Today && s.open
+}
+
+// A deliberate click can land before the reveal animation settles. Count
+// it as seen so the same persistence path handles both ways of leaving.
+pub fn Model.saw_tip(s: Model, action: Action, accepted: bool) -> bool {
+    s.tip_visible() && (s.size.reveal >= 0.95 || (accepted && (action == .Learn || action == .Dismiss)))
+}
+
+priv fn intro(mut p: Pen) needs { Mac } {
+    let hot = p.hit(21.0, 169.0, 372.0, 31.0, .Learn, "Open Behavior settings")
+    Mac.rect(20.0, 169.0, 416.0, 32.0, 14.0, if hot { HOVER } else { PANEL })
+    Mac.icon("keyboard", 43.0, 185.0, 13.0, ACCENT)
+    Mac.text("Customize hover and swipes", 63.0, 185.0, 307.0, 12.5, 2, WHITE, 0)
+    Mac.icon("chevron.right", 373.0, 185.0, 10.0, SOFT)
+    p.symbol(418.0, 185.0, 26.0, "xmark", 10.0, DIM, .Dismiss, "Dismiss tip")
+}
+
+test "compact swipe only skips with an opt-in and an actual track" {
+    let s = Model { track: "Example", playing: true }
+    assert s.horizontal(-100.0, 1.0) == 0
+    s.prefs.set(COMPACT_SKIP, 1)
+    assert s.horizontal(-15.0, 1.1) == 0
+    assert s.horizontal(-25.0, 1.2) == 3
+    assert s.horizontal(-100.0, 1.4) == 0
+    s.begin_gesture()
+    assert s.horizontal(56.0, 1.5) == 1
+    assert !s.open
+    s.timer.toggle(3.0)
+    assert s.horizontal(-100.0, 4.0) == 0
+    s.timer.reset()
+    s.track = ""
+    assert s.horizontal(-100.0, 5.0) == 0
+}
+test "tab swipes are single shot and never send a media action" {
+    let s = Model { open: true, page: .Today, track: "Example" }
+    assert s.horizontal(-50.0, 1.1) == 0
+    assert s.page == .Player
+    assert s.horizontal(-50.0, 1.2) == 0
+    assert s.page == .Player
+    s.begin_gesture()
+    assert s.horizontal(-50.0, 1.3) == 0
+    assert s.page == .Timer
+    s.settings()
+    s.begin_gesture()
+    assert s.horizontal(-100.0, 1.4) == 0
+    assert s.page == .Options
+    s.settings()
+    assert s.page == .Timer
+}
+test "keyboard page changes cancel drags and return to prior tab from settings" {
+    let s = Model { open: true, dragging: .Volume, pressed: .Quit }
+    s.keyboard_page(17)
+    assert s.page == .Calendar && s.dragging == .Nothing && s.pressed == .Nothing
+    s.keyboard_page(18)
+    assert s.page == .Options
+    s.keyboard_page(18)
+    assert s.page == .Calendar
+}
+test "first-use hint never expands a closed island" {
+    let s = Model { intro: true }
+    let e = Event {}
+    assert !s.tip_visible() && s.target(e).h == e.bar
+    s.reveal(10.0, 0.0)
+    assert s.tip_visible()
+    assert s.target(e).h == e.bar + 217.0
+    s.keyboard_page(15)
+    assert !s.tip_visible()
+}
+
+test "a long swipe with many updates sends one track command" {
+    let s = Model { track: "Example" }
+    s.prefs.set(COMPACT_SKIP, 1)
+    assert s.horizontal(-50.0, 1.0) == 3
+    for i in 1..=12 {
+        assert s.horizontal(-50.0, 1.0 + 0.1 * i.to_f64()) == 0
+    }
+    s.begin_gesture()
+    assert s.horizontal(50.0, 2.3) == 1
+}
+
+test "choosing Timer from the keyboard acknowledges completion" {
+    let s = Model { open: true, page: .Player, notice: .Done }
+    s.keyboard_page(16)
+    assert s.page == .Timer && s.notice == .None
+    s.keyboard_page(15)
+    assert s.page == .Player && s.notice == .None
+}
+
+test "tip actions during reveal request persistence only on confirmed activation" {
+    let s = Model { open: true, intro: true, size: Size { reveal: 0.85 } }
+    assert !s.saw_tip(.Nothing, false)
+    assert !s.saw_tip(.Learn, false)
+    assert !s.saw_tip(.Dismiss, false)
+    assert s.saw_tip(.Learn, true)
+    assert s.saw_tip(.Dismiss, true)
+    s.size.reveal = 0.96
+    assert s.saw_tip(.Nothing, false)
+}
