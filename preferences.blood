@@ -21,7 +21,8 @@ priv const SOUND: u64 = 15
 priv const HAPTIC: u64 = 16
 priv const ROUTE: u64 = 17
 priv const BACKDROP: u64 = 18
-priv const OPTION_COUNT: u64 = 19
+priv const UPCOMING: u64 = 19
+priv const OPTION_COUNT: u64 = 20
 
 priv fn key(i: u64) -> str {
     match i {
@@ -29,12 +30,12 @@ priv fn key(i: u64) -> str {
         4 => "collapseDelay", 5 => "defaultPage", 6 => "screen", 7 => "reduceMotion",
         8 => "disableScroll", 9 => "disableSwipe", 10 => "hideVolume", 11 => "hideBrightness",
         12 => "hidePower", 13 => "hideCapsLock", 14 => "hideTracks", 15 => "muteTimer",
-        16 => "disableHaptics", 17 => "hideDevices", _ => "musicBackdrop",
+        16 => "disableHaptics", 17 => "hideDevices", 18 => "musicBackdrop", _ => "upcomingEvent",
     }
 }
 
 pub struct Prefs {
-    values: [i32; 19] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    values: [i32; 20] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 }
 
 pub fn Prefs.get(p: Prefs, i: u64) -> i32 { p.values[i] }

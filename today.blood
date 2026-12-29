@@ -8,9 +8,12 @@ priv fn today(mut p: Pen, s: Model) needs { Mac } {
     let offset = 39.0 + Mac.text_width(hour, 40.0, 11)
     Mac.text(period, offset, 53.0, 52.0, 14.0, 10, 0xffe0cd, 0)
     Mac.text(read_text(2, 0), 36.0, 79.0, 210.0, 13.0, 2, 0xffe9e1, 0)
-    if p.hit(16.0, 6.0, 424.0, 104.0, .Tab { page: .Calendar }, "Show Calendar") {
+    let next = upcoming_title(s)
+    let left = if next.is_empty() { 424.0 } else { 228.0 }
+    if p.hit(16.0, 6.0, left, 104.0, .Tab { page: .Calendar }, "Show Calendar") && next.is_empty() {
         Mac.icon("arrow.up.right", 418.0, 24.0, 12.0, WHITE)
     }
+    if !next.is_empty() { event_card(mut p, next, s.upcoming.seconds) }
     if s.timer.active() {
         let hot = p.hit(20.0, 117.0, 251.0, 55.0, .Tab { page: .Timer }, "Show timer")
         Mac.arc(43.0, 144.0, 17.0, 3.0, 1.0, SHADE)

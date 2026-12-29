@@ -1,0 +1,67 @@
+namespace inlet
+
+// Only timing crosses into the model. Start time is stable across sleep,
+// calendar invalidations and repeated polls of the same occurrence.
+@repr(C)
+@derive(Copy)
+priv struct Upcoming {
+    start: f64 = 0.0
+    seconds: f64 = 0.0
+}
+
+priv fn imminent(event: Upcoming) -> bool {
+    event.start > 0.0 && event.seconds > 0.0 && event.seconds < 86400.0
+}
+
+pub fn Model.observe_event(mut s: Model, event: Upcoming, now: f64) -> bool {
+    let visible = s.prefs.get(UPCOMING) == 1 && imminent(event)
+    let previous = s.upcoming.start
+    s.upcoming = if visible { event } else { Upcoming {} }
+    if s.notice == .Upcoming && s.upcoming.start != previous {
+        s.notice = .None
+        return true
+    }
+    if !visible || s.open || s.notice != .None { return false }
+    // Simultaneous events share a single cue. A later wake must not repeat
+    // the last reminder, even if a refresh temporarily emptied the agenda.
+    if event.seconds > 300.0 || event.start <= s.last_cue { return false }
+    s.last_cue = event.start
+    s.show(.Upcoming, now)
+    true
+}
+
+priv fn cue_time(seconds: f64) -> str {
+    if seconds < 60.0 { "<1m" } else { "${(seconds / 60.0).ceil().to_u64()}m" }
+}
+
+priv fn relative_time(seconds: f64) -> str {
+    if seconds < 60.0 { return "In under a minute" }
+    let minutes = (seconds / 60.0).ceil().to_u64()
+    if minutes < 60 { return "In $minutes min" }
+    let hours = minutes / 60
+    if minutes % 60 == 0 { "In ${hours}h" } else { "In ${hours}h ${minutes % 60}m" }
+}
+
+priv fn upcoming_title(s: Model) -> str needs { Mac } {
+    if !s.open || s.prefs.get(UPCOMING) != 1 || !imminent(s.upcoming) { return "" }
+    if s.preview { return "Design review" }
+    let data = Vec.filled<u8>(512, 0)
+    let length = Mac.upcoming_title(s.upcoming.start, mut data)
+    std.text.from_utf8_slice(data[0..length]) ?? ""
+}
+
+priv fn event_card(mut p: Pen, title: str, seconds: f64) needs { Mac } {
+    let detail = relative_time(seconds)
+    let hot = p.hit(250.0, 18.0, 178.0, 80.0, .Tab { page: .Calendar }, "Next up  ·  $title  ·  $detail")
+    Mac.push()
+    Mac.opacity(if hot { 0.42 } else { 0.21 })
+    Mac.rect(250.0, 18.0, 178.0, 80.0, 13.0, WHITE)
+    Mac.opacity(if hot { 0.78 } else { 0.68 })
+    Mac.rect(250.5, 18.5, 177.0, 79.0, 12.5, 0)
+    Mac.pop()
+    Mac.rect(261.0, 32.0, 3.0, 52.0, 1.5, ACCENT)
+    Mac.text("Next up", 274.0, 37.0, 109.0, 11.5, 2, ACCENT, 0)
+    Mac.icon("chevron.right", 411.0, 37.0, 10.0, if hot { WHITE } else { SOFT })
+    Mac.text(title, 274.0, 57.0, 143.0, 14.5, 3, WHITE, 0)
+    Mac.text(detail, 274.0, 78.0, 143.0, 12.0, 1, WHITE, 0)
+}

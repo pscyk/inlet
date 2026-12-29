@@ -73,6 +73,7 @@ priv fn indicator(s: Model, e: Event, w: f64, y: f64) needs { Mac } {
     let color = if n == .Low { 0xff695e } else if n == .Power && d.plugged { GREEN } else { ACCENT }
     let icon = match n {
         .Done => "timer",
+        .Upcoming => "calendar",
         .Output => if d.headphones { "headphones" } else { "hifispeaker.fill" },
         .Caps => if d.caps { "capslock.fill" } else { "capslock" },
         .Low => "battery.25percent",
@@ -80,6 +81,7 @@ priv fn indicator(s: Model, e: Event, w: f64, y: f64) needs { Mac } {
     }
     let detail = match n {
         .Done => "Time’s up",
+        .Upcoming => cue_time(s.upcoming.seconds),
         .Output => if s.preview { "Headphones" } else { read_text(9, 0) },
         .Caps => if d.caps { "On" } else { "Off" },
         _ => percent(d.battery),

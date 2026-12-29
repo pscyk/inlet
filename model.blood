@@ -4,7 +4,7 @@ namespace inlet
 pub enum Page { Today, Player, Timer, Calendar, Options }
 
 @derive(Copy, Eq)
-pub enum Notice { None, Volume, Light, Power, Output, Caps, Done, Track, Low }
+pub enum Notice { None, Volume, Light, Power, Output, Caps, Done, Track, Low, Upcoming }
 
 @derive(Copy, Eq)
 pub enum Action {
@@ -107,6 +107,8 @@ pub struct Model {
     prefs: Prefs = Prefs {}
     device: Device = Device {}
     notice: Notice = .None
+    upcoming: Upcoming = Upcoming {}
+    last_cue: f64 = 0.0
     until: f64 = 0.0
     size: Size = Size {}
     dragging: Action = .Nothing
@@ -128,6 +130,7 @@ pub fn Model.show(mut s: Model, notice: Notice, now: f64) {
     s.notice = notice
     s.until = now + match notice {
         .Done => 5.0,
+        .Upcoming => 4.0,
         .Power => 2.8,
         .Track => 2.8,
         .Output => 2.8,
@@ -151,7 +154,8 @@ pub fn Model.reveal(mut s: Model, now: f64, hold: f64) {
     s.leave_at = now + hold
     s.page = match s.prefs.get(DEFAULT_TAB) {
         1 => .Today, 2 => .Player, 3 => .Timer, 4 => .Calendar,
-        _ => if s.timer.active() || s.notice == .Done { .Timer }
+        _ => if s.notice == .Upcoming { .Calendar }
+            else if s.timer.active() || s.notice == .Done { .Timer }
             else if s.playing || s.notice == .Track { .Player } else { .Today },
     }
     s.notice = .None

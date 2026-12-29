@@ -69,7 +69,18 @@ priv fn preview(dir: str) needs { Mac } {
     s.prefs.set(BACKDROP, 1)
     let _scene_player = draw(s, e, "$dir/scene-player.png")
     s.prefs.set(BACKDROP, 0)
+    s.prefs.set(UPCOMING, 1)
+    s.page = .Today
+    s.upcoming = Upcoming { start: 1000.0, seconds: 720.0 }
+    s.size = s.target(e)
+    let _card = draw(s, e, "$dir/upcoming.png")
     s.open = false
+    let _cue = s.observe_event(Upcoming { start: 1000.0, seconds: 299.0 }, e.now)
+    s.size = s.target(e)
+    let _side = draw(s, e, "$dir/upcoming-cue.png")
+    s.prefs.set(UPCOMING, 0)
+    s.upcoming = Upcoming {}
+    s.notice = .None
     s.track = ""
     s.artist = ""
     s.source = ""
@@ -175,7 +186,11 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             let old_track = !s.track.is_empty()
             s.read_player(now)
             if was_playing != s.playing || old_track != !s.track.is_empty() { dirty = true }
-            if s.open && s.page == .Calendar { Mac.calendar_refresh() }
+            let watch = !smoke && s.prefs.get(UPCOMING) == 1
+            if watch || (s.open && s.page == .Calendar) { Mac.calendar_refresh() }
+            let upcoming = Upcoming {}
+            if watch { Mac.upcoming(mut upcoming) }
+            if s.observe_event(upcoming, now) { dirty = true }
             next_info = now + 1.0
         }
         if !s.prefs.on(REDUCE) { e.reduced = 1 }

@@ -50,6 +50,8 @@ priv extern service Mac {
     fn date_part(index: i32) -> i32 = "INDatePart"
     fn read(key: i32, index: i32, mut data: [u8]) -> u64 = "INRead"
     fn calendar_refresh() = "INCalendarRefresh"
+    fn upcoming(mut sample: Upcoming) = "INUpcoming"
+    fn upcoming_title(start: f64, mut data: [u8]) -> u64 = "INUpcomingTitle"
     fn calendar_status() -> i32 = "INCalendarStatus"
     fn calendar_import() = "INCalendarImport"
     fn calendar_choose() = "INCalendarChoose"

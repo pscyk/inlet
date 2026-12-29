@@ -135,6 +135,34 @@ static void testAppointments(void) {
     assert(appointments(events, now, until, zone).count == 4);
 }
 
+static void testUpcoming(void) {
+    NSDate *now = [NSDate dateWithTimeIntervalSince1970:1700000000];
+    INAppointment *ongoing = [INAppointment new];
+    ongoing.start = [now dateByAddingTimeInterval:-90];
+    INAppointment *holiday = [INAppointment new];
+    holiday.start = [now dateByAddingTimeInterval:90];
+    holiday.allDay = YES;
+    INAppointment *future = [INAppointment new];
+    future.start = [now dateByAddingTimeInterval:300];
+    INAppointment *outside = [INAppointment new];
+    outside.start = [now dateByAddingTimeInterval:86400];
+    NSArray *events = @[ongoing, holiday, future, outside];
+    assert(nextTimedEvent(events, now) == future);
+    assert(!nextTimedEvent(@[ongoing, holiday, outside], now));
+    assert(!nextTimedEvent(@[], now));
+    // No network or permission check. Even a populated agenda must not
+    // supply a cue until the selected live calendar is authorized.
+    rows = events;
+    status = Snapshot;
+    INUpcomingTime sample;
+    INUpcoming(&sample);
+    assert(sample.start == 0 && sample.seconds == 0);
+    char buffer[8];
+    assert(!INUpcomingTitle(future.start.timeIntervalSince1970, buffer, sizeof(buffer)));
+    rows = nil;
+    status = Unrequested;
+}
+
 static void testGoogleDay(void) {
     NSCalendar *local = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
     NSDate *day = [local dateWithEra:1 year:2030 month:10 day:31 hour:0 minute:30 second:0 nanosecond:0];
@@ -173,6 +201,7 @@ int main(void) {
         testSnapshots();
         testAppointments();
         testGoogleDay();
+        testUpcoming();
         puts("PASS: account matching, calendar binding, event filtering, local dates and Google day links");
     }
 }

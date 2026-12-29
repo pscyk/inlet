@@ -1,10 +1,10 @@
 namespace inlet
 
 priv fn flip(mut p: Pen, s: Model, index: u64, y: f64, label: str, icon: str) needs { Mac } {
-    let active = s.prefs.on(index)
-    let action = Action.Setting { index, value: bit(active) }
-    if p.hit(16.0, y - 15.0, 424.0, 30.0, action, label) {
-        Mac.rect(16.0, y - 15.0, 424.0, 30.0, 9.0, PANEL)
+    let active = if index == UPCOMING { s.prefs.get(index) == 1 } else { s.prefs.on(index) }
+    let action = Action.Setting { index, value: bit(s.prefs.get(index) == 0) }
+    if p.hit(16.0, y - 13.5, 424.0, 27.0, action, label) {
+        Mac.rect(16.0, y - 13.5, 424.0, 27.0, 9.0, PANEL)
     }
     Mac.selection(if active { 2 } else { 3 })
     Mac.icon(icon, 35.0, y, 13.0, SOFT)
@@ -53,13 +53,14 @@ priv fn behavior(mut p: Pen, s: Model) needs { Mac } {
 }
 
 priv fn alerts(mut p: Pen, s: Model) needs { Mac } {
-    flip(mut p, s, VOLUME, 60.0, "Volume and mute", "speaker.wave.2.fill")
-    flip(mut p, s, LIGHT, 91.0, "Display brightness", "sun.max.fill")
-    flip(mut p, s, POWER, 122.0, "Power and low battery", "bolt.fill")
-    flip(mut p, s, ROUTE, 153.0, "Audio device changes", "headphones")
-    flip(mut p, s, CAPS, 184.0, "Caps Lock", "capslock.fill")
-    flip(mut p, s, TRACK, 215.0, "New track banners", "music.note")
-    flip(mut p, s, SOUND, 246.0, "Timer sound", "bell.fill")
+    flip(mut p, s, VOLUME, 56.0, "Volume and mute", "speaker.wave.2.fill")
+    flip(mut p, s, LIGHT, 83.0, "Display brightness", "sun.max.fill")
+    flip(mut p, s, POWER, 110.0, "Power and low battery", "bolt.fill")
+    flip(mut p, s, ROUTE, 137.0, "Audio device changes", "headphones")
+    flip(mut p, s, CAPS, 164.0, "Caps Lock", "capslock.fill")
+    flip(mut p, s, TRACK, 191.0, "New track banners", "music.note")
+    flip(mut p, s, SOUND, 218.0, "Timer sound", "bell.fill")
+    flip(mut p, s, UPCOMING, 245.0, "Upcoming event", "calendar.badge.clock")
 }
 
 priv fn general(mut p: Pen, s: Model, now: f64) needs { Mac } {

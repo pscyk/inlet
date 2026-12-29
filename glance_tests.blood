@@ -1,0 +1,80 @@
+namespace inlet
+
+test "upcoming events are opt-in with a strictly future 24 hour window" {
+    let s = Model {}
+    let event = Upcoming { start: 6000.0, seconds: 200.0 }
+    assert key(UPCOMING) == "upcomingEvent" && s.prefs.get(UPCOMING) == 0
+    assert !s.observe_event(event, 1.0)
+    assert s.upcoming.start == 0.0 && s.notice == .None
+    s.prefs.set(UPCOMING, 1)
+    assert !imminent(Upcoming { start: 6000.0, seconds: 0.0 })
+    assert !imminent(Upcoming { start: 6000.0, seconds: -1.0 })
+    assert !imminent(Upcoming { start: 6000.0, seconds: 86400.0 })
+    assert imminent(Upcoming { start: 6000.0, seconds: 86399.0 })
+    assert !imminent(Upcoming {})
+    assert s.observe_event(event, 10.0)
+    s.prefs.set(UPCOMING, 0)
+    assert s.observe_event(event, 11.0)
+    assert s.upcoming.start == 0.0 && s.notice == .None
+}
+
+test "five minute cue stays beside the notch and does not repeat on wake" {
+    let s = Model {}
+    s.prefs.set(UPCOMING, 1)
+    let event = Upcoming { start: 30000.0, seconds: 301.0 }
+    assert !s.observe_event(event, 1.0)
+    assert s.notice == .None
+    event.seconds = 300.0
+    assert s.observe_event(event, 2.0)
+    assert s.notice == .Upcoming && s.until == 6.0 && side_notice(s.notice)
+    let screens: Vec<Event> = [Event {}, Event { notch: 0.0, bar: 32.0 }, Event { notch: 246.0, bar: 44.0 }]
+    for screen in screens {
+        let goal = s.target(screen)
+        assert goal.h == screen.bar && goal.w >= screen.notch + 110.0
+    }
+    assert !s.observe_event(event, 3.0)
+    assert s.until == 6.0
+    s.notice = .None
+    assert !s.observe_event(Upcoming {}, 50.0)
+    event.seconds = 90.0
+    assert !s.observe_event(event, 212.0)
+    assert s.notice == .None
+    event.start += 1800.0
+    assert s.observe_event(event, 2012.0)
+}
+
+test "event alerts wait for timer completion and leave an open page alone" {
+    let s = Model {}
+    s.prefs.set(UPCOMING, 1)
+    let event = Upcoming { start: 12345.0, seconds: 300.0 }
+    s.show(.Done, 120.0)
+    assert !s.observe_event(event, 121.0)
+    assert s.notice == .Done && s.until == 125.0
+    s.notice = .None
+    s.open = true
+    s.page = .Player
+    assert !s.observe_event(event, 126.0)
+    assert s.page == .Player && s.notice == .None
+    s.close()
+    assert s.observe_event(event, 127.0)
+    s.show(.Done, 128.0)
+    assert s.notice == .Done
+}
+
+test "calendar changes dismiss an obsolete alert and do not reuse its title" {
+    let s = Model {}
+    s.prefs.set(UPCOMING, 1)
+    assert s.observe_event(Upcoming { start: 900.0, seconds: 300.0 }, 30.0)
+    assert s.observe_event(Upcoming {}, 31.0)
+    assert s.notice == .None && !imminent(s.upcoming)
+}
+
+test "upcoming time labels round up to the minute" {
+    assert relative_time(0.5) == "In under a minute"
+    assert relative_time(60.0) == "In 1 min"
+    assert relative_time(711.1) == "In 12 min"
+    assert relative_time(3599.1) == "In 1h"
+    assert relative_time(3720.0) == "In 1h 2m"
+    assert cue_time(299.1) == "5m"
+    assert cue_time(55.0) == "<1m"
+}
