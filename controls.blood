@@ -22,9 +22,9 @@ pub struct Pen {
 priv fn identity(action: Action) -> u64 {
     match action {
         .Seek => 6, .Volume => 7,
-        .Pin => 1, .Start => 2, .Restore => 3, .Login => 4, .Mute => 5,
+        .Options => 8, .Pin => 1, .Start => 2, .Restore => 3, .Login => 4, .Mute => 5,
         .Media { command } => 10 + command.to_u64(),
-        .Setting { index, value } => if index >= 7 && index < BACKDROP { 100 + index }
+        .Setting { index, value } => if (index >= 7 && index < BACKDROP) || index >= UPCOMING { 100 + index }
             else { 1000 + index * 10 + value.to_u64() },
         _ => 0,
     }
@@ -89,8 +89,8 @@ priv fn header(mut p: Pen, s: Model, bar: f64, shift: f64) needs { Mac } {
     p.symbol(407.0, y, 26.0, if s.sticky { "pin.fill" } else { "pin" }, 12.0,
         if s.sticky { ACCENT } else { SOFT }, .Pin, if s.sticky { "Unpin" } else { "Keep open" })
     p.symbol(434.0, y, 26.0, if s.page == .Options { "xmark" } else { "gearshape.fill" }, 13.0, SOFT,
-        .Tab { page: if s.page == .Options { .Today } else { .Options } },
-        if s.page == .Options { "Back to Today" } else { "Settings" })
+        .Options,
+        if s.page == .Options { "Back" } else { "Settings" })
     Mac.pop()
     p.x += shift
     let _close = p.hit(129.0 - shift, 0.0, 196.0 + shift * 2.0, bar, .Close, "Collapse")

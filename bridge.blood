@@ -28,6 +28,7 @@ priv extern service Mac {
     fn register(label: [u8], x: f64, y: f64, w: f64, h: f64, identity: u64) = "INRegister"
     fn slider(value: f64, maximum: f64, step: f64, description: [u8]) = "INAccessSlider"
     fn selection(state: i32) = "INAccessSelection"
+    fn shortcut(choice: i32) -> i32 = "INSetShortcut"
     fn keyboard(active: i32) = "INKeyboard"
     fn now() -> f64 = "INNow"
     fn haptic() = "INHaptic"

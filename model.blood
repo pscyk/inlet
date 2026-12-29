@@ -4,7 +4,7 @@ namespace inlet
 pub enum Page { Today, Player, Timer, Calendar, Options }
 
 @derive(Copy, Eq)
-pub enum Notice { None, Volume, Light, Power, Output, Caps, Done, Track, Low, Upcoming }
+pub enum Notice { None, Volume, Light, Power, Output, Caps, Done, Track, Low, Upcoming, Next, Previous }
 
 @derive(Copy, Eq)
 pub enum Action {
@@ -12,7 +12,7 @@ pub enum Action {
     Media { command: i32 }, Seek, Mute, Volume,
     Start, Reset, Adjust { minutes: i32 }, Choose { minutes: i32 },
     Connect, ChooseCalendar, Open { index: i32 }, Setting { index: u64, value: i32 }, Section { index: i32 },
-    Login, Import, Export, Restore
+    Login, Import, Export, Restore, Options, Learn, Dismiss
 }
 
 priv fn digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
@@ -102,6 +102,10 @@ pub struct Model {
     leave_at: f64 = 0.0
     swipe: f64 = 0.0
     swipe_at: f64 = 0.0
+    swiped: bool = false
+    return_page: Page = .Today
+    shortcut_failed: bool = false
+    intro: bool = false
     page: Page = .Today
     timer: Countdown = Countdown {}
     prefs: Prefs = Prefs {}
@@ -130,6 +134,8 @@ pub fn Model.show(mut s: Model, notice: Notice, now: f64) {
     s.notice = notice
     s.until = now + match notice {
         .Done => 5.0,
+        .Next => 0.5,
+        .Previous => 0.5,
         .Upcoming => 4.0,
         .Power => 2.8,
         .Track => 2.8,
@@ -146,7 +152,8 @@ pub fn Model.close(mut s: Model) {
     s.leave_at = 0.0
     s.dragging = .Nothing
     s.pressed = .Nothing
-    if s.page == .Options { s.page = .Today }
+    if s.page == .Options { s.page = s.return_page }
+    s.reset_until = 0.0
 }
 pub fn Model.reveal(mut s: Model, now: f64, hold: f64) {
     s.open = true
@@ -177,7 +184,7 @@ pub fn Model.hover(mut s: Model, e: Event) {
 pub fn Model.target(s: Model, e: Event) -> Size {
     if s.open {
         let extra = match s.page {
-            .Today => 182.0,
+            .Today => if s.tip_visible() { 217.0 } else { 182.0 },
             .Player => 191.0,
             .Timer => 178.0,
             .Calendar => 210.0,

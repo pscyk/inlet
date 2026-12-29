@@ -59,6 +59,9 @@ priv fn preview(dir: str) needs { Mac } {
         s.size = s.target(e)
         let _alert = draw(s, e, "$dir/${alert_names[j]}.png")
     }
+    s.notice = .Next
+    s.size = s.target(e)
+    let _skip = draw(s, e, "$dir/skip.png")
     s.page = .Player
     s.open = true
     s.notice = .None
@@ -94,6 +97,9 @@ priv fn preview(dir: str) needs { Mac } {
     s.page = .Today
     s.size = s.target(e)
     let _g = draw(s, e, "$dir/floating.png")
+    s.intro = true
+    s.size = s.target(e)
+    let _intro = draw(s, e, "$dir/intro.png")
 }
 
 // Exercise real panel resizing and event dispatch without changing any
@@ -125,6 +131,14 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             track: "Inlet demo", artist: "Smoke test", length: 218.0, position: 77.0 }
     } else { Model { device: sample(), prefs: Prefs.load() } }
     s.prefs.apply()
+    if !smoke {
+        s.intro = Mac.setting("tipDismissed", 0) == 0
+        if s.prefs.get(SHORTCUT) == 1 && Mac.shortcut(1) == 0 {
+            s.shortcut_failed = true
+            s.prefs.set(SHORTCUT, 0)
+            Mac.save(key(SHORTCUT), 0)
+        }
+    }
     let e = Event {}
     Mac.poll(0.0, mut e)
     if !smoke { s.timer = Countdown.load(e.now) }
@@ -137,6 +151,7 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
     let next_draw = start
     let wait = 0.0
     let force = true
+    let hint_seen = false
     while true {
         Mac.poll(wait, mut e)
         let now = e.now
@@ -204,6 +219,7 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
         let animating = s.size.follow(goal, dt, e.reduced != 0)
         if dirty || moving {
             let action = draw(s, e, "")
+            if s.tip_visible() && s.size.reveal >= 0.95 { hint_seen = true }
             next_draw = now + redraw_interval(s)
             if s.accept_click(action, e.kind) {
                 if !s.activate(action, e) { break }
@@ -211,6 +227,11 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
                 if s.page == .Calendar && s.open { Mac.calendar_refresh() }
                 force = true
             }
+        }
+        if hint_seen && !s.tip_visible() {
+            Mac.save("tipDismissed", 1)
+            s.intro = false
+            hint_seen = false
         }
         if !s.open && (dirty || moving) { Mac.keyboard(0) }
         wait = if force { 0.0 } else if animating { 0.014 } else if smoke { 0.045 }

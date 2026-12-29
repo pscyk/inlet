@@ -5,6 +5,7 @@
 #import <mach/mach_time.h>
 #import "Bridge.h"
 #import "Access.h"
+#import "Shortcuts.h"
 
 extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
@@ -21,6 +22,9 @@ static BOOL previewing, primaryOnly, testing;
 static NSPoint actionPoint;
 static NSTrackingArea *tracking;
 static BOOL navigating;
+static BOOL shortcutRequested;
+static int scrollAxis;
+void INShortcutFired(void) { shortcutRequested = YES; }
 static NSString *const revealRequest = @"in.cyks.Inlet.Reveal";
 
 static BOOL alreadyRunning(void) {
@@ -77,6 +81,14 @@ void INAccessClick(double x, double y) {
 - (NSArray *)accessibilityChildren { return INAccessChildren(); }
 - (void)keyDown:(NSEvent *)event {
     if (event.keyCode == 53) { pending = 12; return; }
+    NSString *key = event.charactersIgnoringModifiers;
+    if ((event.modifierFlags & NSEventModifierFlagCommand) && [key isEqual:@","]) {
+        pending = 18; INAccessReset(); return;
+    }
+    if (!(event.modifierFlags & (NSEventModifierFlagCommand|NSEventModifierFlagOption|NSEventModifierFlagControl))
+        && key.length == 1 && [key characterAtIndex:0] >= '1' && [key characterAtIndex:0] <= '4') {
+        pending = 14 + [key characterAtIndex:0] - '1'; INAccessReset(); return;
+    }
     if (INAccessKey(event)) { if (!pending) pending = 8; return; }
     [super keyDown:event];
 }
@@ -101,8 +113,20 @@ void INAccessClick(double x, double y) {
 - (void)rightMouseDown:(NSEvent *)event { actionPoint = [self.window convertPointToScreen:event.locationInWindow]; pending = 4; }
 - (void)scrollWheel:(NSEvent *)event {
     if (event.momentumPhase != NSEventPhaseNone) return;
-    if (event.scrollingDeltaY == 0 && event.scrollingDeltaX == 0) return;
-    BOOL horizontal = fabs(event.scrollingDeltaX) > fabs(event.scrollingDeltaY);
+    if (event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) {
+        scrollAxis = 0;
+        pending = 19;
+        return;
+    }
+    if (event.phase & NSEventPhaseBegan) scrollAxis = 0;
+    double dx = fabs(event.scrollingDeltaX), dy = fabs(event.scrollingDeltaY);
+    if (dx == 0 && dy == 0) return;
+    if (!scrollAxis || event.phase == NSEventPhaseNone) {
+        // A diagonal skip should never also change the system volume.
+        if (MAX(dx,dy) < 1.3 * MIN(dx,dy)) return;
+        scrollAxis = dx > dy ? 6 : 5;
+    }
+    BOOL horizontal = scrollAxis == 6;
     scroll = horizontal ? event.scrollingDeltaX : event.scrollingDeltaY;
     if (!event.hasPreciseScrollingDeltas) scroll *= 10;
     pending = horizontal ? 6 : 5;
@@ -193,7 +217,7 @@ void INNext(double wait, INEvent *e) {
     pool = objc_autoreleasePoolPush();
     scroll = 0;
     NSDate *end = [NSDate dateWithTimeIntervalSinceNow:wait];
-    while (!pending) {
+    while (!pending && !shortcutRequested) {
         NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:end
             inMode:NSDefaultRunLoopMode dequeue:YES];
         if (!event) break;
@@ -201,6 +225,7 @@ void INNext(double wait, INEvent *e) {
         [NSApp updateWindows];
         if (end.timeIntervalSinceNow <= 0) break;
     }
+    if (!pending && shortcutRequested) { pending = 13; shortcutRequested = NO; }
     NSPoint pointer = ((pending >= 1 && pending <= 4) || pending == 11) ? actionPoint : NSEvent.mouseLocation;
     *e = (INEvent){continuousTime(), pointer.x - NSMidX(screen.frame),
         NSMaxY(screen.frame) - pointer.y - (notch ? 0 : 3), scroll, notch, bar,
@@ -232,6 +257,7 @@ void INStop(void) {
         [NSDistributedNotificationCenter.defaultCenter removeObserver:host];
         [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:host];
     }
+    INShortcutsStop();
     if (!testing && panel) INMediaStop();
     [panel orderOut:nil];
     objc_autoreleasePoolPop(pool);

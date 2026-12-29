@@ -9,6 +9,7 @@ cleanup() {
     if [ -f "$temp/wave" ]; then unlink "$temp/wave"; fi
     if [ -f "$temp/calendar" ]; then unlink "$temp/calendar"; fi
     if [ -f "$temp/timer" ]; then unlink "$temp/timer"; fi
+    if [ -f "$temp/shortcut" ]; then unlink "$temp/shortcut"; fi
     if [ -f "$temp/media" ]; then unlink "$temp/media"; fi
     rmdir "$temp/home/Library/Preferences" "$temp/home/Library" "$temp/home" "$temp"
 }
@@ -40,3 +41,5 @@ for phase in first again reset; do
 done
 clang -fobjc-arc -Wall -Wextra -Werror -mmacosx-version-min=15.0 -framework Foundation TimerTests.m -o "$temp/timer"
 CFFIXED_USER_HOME="$temp/home" "$temp/timer"
+clang -fobjc-arc -Wall -Wextra -Werror -mmacosx-version-min=15.0 -framework AppKit -framework Carbon ShortcutTests.m -o "$temp/shortcut"
+CFFIXED_USER_HOME="$temp/home" "$temp/shortcut"

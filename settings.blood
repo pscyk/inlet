@@ -1,7 +1,7 @@
 namespace inlet
 
 priv fn flip(mut p: Pen, s: Model, index: u64, y: f64, label: str, icon: str) needs { Mac } {
-    let active = if index == UPCOMING { s.prefs.get(index) == 1 } else { s.prefs.on(index) }
+    let active = if index >= UPCOMING { s.prefs.get(index) == 1 } else { s.prefs.on(index) }
     let action = Action.Setting { index, value: bit(s.prefs.get(index) == 0) }
     if p.hit(16.0, y - 13.5, 424.0, 27.0, action, label) {
         Mac.rect(16.0, y - 13.5, 424.0, 27.0, 9.0, PANEL)
@@ -35,21 +35,24 @@ priv fn appearance(mut p: Pen, s: Model) needs { Mac } {
         let hover = p.hit(x - 17.0, 161.0, 34.0, 32.0, .Setting { index: ACCENT_KEY, value: i }, names[j])
         if hover { Mac.arc(x, 177.0, 14.0, 1.5, 1.0, DIM) }
         Mac.rect(x - 10.5, 166.5, 21.0, 21.0, 10.5, swatch(i))
-        if s.prefs.get(ACCENT_KEY) == i { Mac.selection(1)
-            Mac.icon("checkmark", x, 177.0, 11.0, 0) }
+        if s.prefs.get(ACCENT_KEY) == i {
+            Mac.selection(1)
+            Mac.icon("checkmark", x, 177.0, 11.0, 0)
+        }
     }
     choices(mut p, s, IDLE, 215.0, "When idle", ["Date", "Time", "Clean", "Power"])
     choices(mut p, s, SCREEN, 250.0, "Display", ["Prefer notch", "Main display"])
 }
 
 priv fn behavior(mut p: Pen, s: Model) needs { Mac } {
-    choices(mut p, s, HOVER_DELAY, 63.0, "Open on hover", ["Fast", "Med", "Slow", "Click"])
-    choices(mut p, s, CLOSE_DELAY, 98.0, "Close after", ["0.3 s", "0.75 s", "1.8 s"])
-    choices(mut p, s, DEFAULT_TAB, 133.0, "Open to", ["Auto", "Day", "Play", "Timer", "Cal"])
-    flip(mut p, s, SCROLL, 168.0, "Scroll to adjust volume", "speaker.wave.2.fill")
-    flip(mut p, s, SWIPE, 197.0, "Swipe between tabs", "hand.draw.fill")
-    flip(mut p, s, HAPTIC, 226.0, "Trackpad feedback", "hand.tap.fill")
-    flip(mut p, s, REDUCE, 255.0, "Animate transitions", "sparkles")
+    choices(mut p, s, HOVER_DELAY, 58.0, "Open on hover", ["Fast", "Med", "Slow", "Click"])
+    choices(mut p, s, CLOSE_DELAY, 88.0, "Close after", ["0.3 s", "0.75 s", "1.8 s"])
+    choices(mut p, s, DEFAULT_TAB, 118.0, "Open to", ["Auto", "Day", "Play", "Timer", "Cal"])
+    flip(mut p, s, SCROLL, 146.0, "Scroll to adjust volume", "speaker.wave.2.fill")
+    flip(mut p, s, SWIPE, 173.0, "Swipe between tabs", "hand.draw.fill")
+    flip(mut p, s, COMPACT_SKIP, 200.0, "Swipe closed island to skip tracks", "forward.end.fill")
+    flip(mut p, s, HAPTIC, 227.0, "Trackpad feedback", "hand.tap.fill")
+    flip(mut p, s, REDUCE, 254.0, "Animate transitions", "sparkles")
 }
 
 priv fn alerts(mut p: Pen, s: Model) needs { Mac } {
@@ -60,7 +63,7 @@ priv fn alerts(mut p: Pen, s: Model) needs { Mac } {
     flip(mut p, s, CAPS, 164.0, "Caps Lock", "capslock.fill")
     flip(mut p, s, TRACK, 191.0, "New track banners", "music.note")
     flip(mut p, s, SOUND, 218.0, "Timer sound", "bell.fill")
-    flip(mut p, s, UPCOMING, 245.0, "Upcoming event", "calendar.badge.clock")
+    flip(mut p, s, UPCOMING, 245.0, "Next event on Today and 5-minute reminder", "calendar.badge.clock")
 }
 
 priv fn general(mut p: Pen, s: Model, now: f64) needs { Mac } {
@@ -80,9 +83,13 @@ priv fn general(mut p: Pen, s: Model, now: f64) needs { Mac } {
     p.pill(25.0, 156.0, 117.0, 29.0, "Import…", false, .Import)
     p.pill(149.0, 156.0, 117.0, 29.0, "Export…", false, .Export)
     p.pill(273.0, 156.0, 156.0, 29.0, if s.reset_until > now { "Confirm reset" } else { "Reset defaults" }, s.reset_until > now, .Restore)
-    Mac.text("Privacy", 25.0, 213.0, 399.0, 13.0, 2, WHITE, 0)
-    Mac.text("Your data stays on this Mac. Exports exclude login items,", 25.0, 234.0, 412.0, 12.0, 1, DIM, 0)
-    Mac.text("calendar events, media information and permissions.", 25.0, 250.0, 412.0, 12.0, 1, DIM, 0)
+    flip(mut p, s, SHORTCUT, 213.0, "Open and pin Inlet with  ⌃⌥I", "keyboard")
+    if s.shortcut_failed {
+        Mac.text("Shortcut unavailable. Check System Settings → Keyboard.", 25.0, 243.0, 410.0, 12.0, 1, ACCENT, 0)
+        return
+    }
+    Mac.text("Use 1–4 to switch tabs, ⌘, for Settings and Esc to close.", 25.0, 234.0, 412.0, 12.0, 1, DIM, 0)
+    Mac.text("Adjust a focused slider with the left and right arrows.", 25.0, 250.0, 412.0, 12.0, 1, DIM, 0)
 }
 
 priv fn options(mut p: Pen, s: Model, now: f64) needs { Mac } {
