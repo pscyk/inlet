@@ -52,12 +52,19 @@ pub fn Model.keyboard_page(mut s: Model, kind: i32) {
             14 => .Today, 15 => .Player, 16 => .Timer, 17 => .Calendar, _ => s.page,
         }
     }
+    if s.page == .Timer && s.notice == .Done { s.notice = .None }
     s.dragging = .Nothing
     s.pressed = .Nothing
 }
 
 pub fn Model.tip_visible(s: Model) -> bool {
     s.intro && s.page == .Today && s.open
+}
+
+// A deliberate click can land before the reveal animation settles. Count
+// it as seen so the same persistence path handles both ways of leaving.
+pub fn Model.saw_tip(s: Model, action: Action, accepted: bool) -> bool {
+    s.tip_visible() && (s.size.reveal >= 0.95 || (accepted && (action == .Learn || action == .Dismiss)))
 }
 
 priv fn intro(mut p: Pen) needs { Mac } {
@@ -130,4 +137,23 @@ test "a long swipe with many updates sends one track command" {
     }
     s.begin_gesture()
     assert s.horizontal(50.0, 2.3) == 1
+}
+
+test "choosing Timer from the keyboard acknowledges completion" {
+    let s = Model { open: true, page: .Player, notice: .Done }
+    s.keyboard_page(16)
+    assert s.page == .Timer && s.notice == .None
+    s.keyboard_page(15)
+    assert s.page == .Player && s.notice == .None
+}
+
+test "tip actions during reveal request persistence only on confirmed activation" {
+    let s = Model { open: true, intro: true, size: Size { reveal: 0.85 } }
+    assert !s.saw_tip(.Nothing, false)
+    assert !s.saw_tip(.Learn, false)
+    assert !s.saw_tip(.Dismiss, false)
+    assert s.saw_tip(.Learn, true)
+    assert s.saw_tip(.Dismiss, true)
+    s.size.reveal = 0.96
+    assert s.saw_tip(.Nothing, false)
 }

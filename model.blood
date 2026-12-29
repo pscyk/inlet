@@ -112,7 +112,7 @@ pub struct Model {
     device: Device = Device {}
     notice: Notice = .None
     upcoming: Upcoming = Upcoming {}
-    last_cue: f64 = 0.0
+    cued_starts: Vec<f64> = []
     until: f64 = 0.0
     size: Size = Size {}
     dragging: Action = .Nothing

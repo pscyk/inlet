@@ -17,15 +17,20 @@ pub fn Model.observe_event(mut s: Model, event: Upcoming, now: f64) -> bool {
     let visible = s.prefs.get(UPCOMING) == 1 && imminent(event)
     let previous = s.upcoming.start
     s.upcoming = if visible { event } else { Upcoming {} }
-    if s.notice == .Upcoming && s.upcoming.start != previous {
-        s.notice = .None
-        return true
+    let obsolete = s.notice == .Upcoming && s.upcoming.start != previous
+    if obsolete { s.notice = .None }
+    if !visible || s.open || s.notice != .None || event.seconds > 300.0 { return obsolete }
+
+    // Reordering the agenda must not suppress a newly inserted earlier
+    // meeting, or replay the original one when it becomes next again.
+    let wall = event.start - event.seconds
+    let retained: Vec<f64> = []
+    for start in s.cued_starts {
+        if start == event.start { return obsolete }
+        if start > wall { retained.push(start) }
     }
-    if !visible || s.open || s.notice != .None { return false }
-    // Simultaneous events share a single cue. A later wake must not repeat
-    // the last reminder, even if a refresh temporarily emptied the agenda.
-    if event.seconds > 300.0 || event.start <= s.last_cue { return false }
-    s.last_cue = event.start
+    retained.push(event.start)
+    s.cued_starts = retained
     s.show(.Upcoming, now)
     true
 }

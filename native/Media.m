@@ -365,6 +365,13 @@ static void mediaKey(int action) {
     }
 }
 
+static NSURL *playerURL(INTrack *active, NSRunningApplication *app, NSWorkspace *workspace) {
+    // Prefer the running player even while idle. If the selected player quit,
+    // don't redirect its button to a different application.
+    if (app || active) return app.bundleURL;
+    return [workspace URLForApplicationWithBundleIdentifier:music];
+}
+
 void INMediaAction(int action, double value) {
     if (!mediaQueue || action < 1 || action > 5) return;
     INTrack *active = selected();
@@ -378,7 +385,7 @@ void INMediaAction(int action, double value) {
     }
     if (action == 5) {
         NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
-        NSURL *url = active ? app.bundleURL : [workspace URLForApplicationWithBundleIdentifier:music];
+        NSURL *url = playerURL(active, app, workspace);
         if (url) [workspace openApplicationAtURL:url configuration:NSWorkspaceOpenConfiguration.configuration
                                completionHandler:nil];
         return;

@@ -9,7 +9,7 @@
 
 static Float32 fixtureLevel;
 static UInt32 fixtureMute;
-static BOOL hasMute, readOnly;
+static BOOL hasMute, volumeReadOnly, muteReadOnly;
 static int writes;
 static AudioDeviceID route = 42;
 
@@ -24,8 +24,11 @@ static OSStatus fixtureRead(const AudioObjectPropertyAddress *key, void *out) {
         default: return kAudioHardwareUnknownPropertyError;
     }
 }
+static BOOL fixtureWritable(const AudioObjectPropertyAddress *key) {
+    return key->mSelector == kAudioDevicePropertyMute ? !muteReadOnly : !volumeReadOnly;
+}
 static OSStatus fixtureWrite(const AudioObjectPropertyAddress *key, const void *value) {
-    assert(!readOnly);
+    assert(fixtureWritable(key));
     writes++;
     if (key->mSelector == kAudioHardwareServiceDeviceProperty_VirtualMainVolume) {
         fixtureLevel = *(const Float32 *)value;
@@ -38,7 +41,7 @@ static OSStatus fixtureWrite(const AudioObjectPropertyAddress *key, const void *
 
 #define AudioObjectGetPropertyData(device, key, qsize, qualifier, size, out) fixtureRead(key, out)
 #define AudioObjectSetPropertyData(device, key, qsize, qualifier, size, in) ((void)(size), fixtureWrite(key, in))
-#define AudioObjectIsPropertySettable(device, key, out) ((void)(key), *(out) = !readOnly, noErr)
+#define AudioObjectIsPropertySettable(device, key, out) (*(out) = fixtureWritable(key), noErr)
 #define AudioObjectAddPropertyListenerBlock(device, key, queue, block) ((void)(block))
 #define AudioObjectRemovePropertyListenerBlock(device, key, queue, block) ((void)(block))
 #import "../native/Sensors.m"
@@ -63,10 +66,50 @@ static void testAudio(void) {
     int before = writes;
     INSetVolume(0.5);
     INSetVolume(NAN);
-    readOnly = YES;
+    volumeReadOnly = muteReadOnly = YES;
     INSetVolume(0.75);
     INToggleMute();
     assert(INSensor(Volume) < 0 && writes == before);
+
+    volumeReadOnly = NO;
+    INToggleMute();
+    assert(fixtureLevel == 0 && fixtureMute == 0 && INSensor(Mute) == 1);
+    INToggleMute();
+    assert(fixtureLevel == 0.5f && INSensor(Mute) == 0);
+    fixtureMute = 1;
+    INSetVolume(0.25);
+    INToggleMute();
+    assert(fixtureLevel == 0.25f && fixtureMute == 1 && INSensor(Mute) == 1);
+    volumeReadOnly = YES;
+    muteReadOnly = NO;
+    INSetVolume(0.75);
+    INToggleMute();
+    assert(INSensor(Volume) < 0 && fixtureLevel == 0.25f && fixtureMute == 0);
+}
+
+// A URL-only stand-in for the selected application and workspace lookup.
+@interface PlayerFixture : NSObject
+@property(copy) NSURL *bundleURL;
+@end
+@implementation PlayerFixture
+- (NSURL *)URLForApplicationWithBundleIdentifier:(NSString *)identifier {
+    assert([identifier isEqual:music]);
+    return [NSURL fileURLWithPath:@"/fixture/Music.app"];
+}
+@end
+
+static void testPlayerURL(void) {
+    PlayerFixture *app = [PlayerFixture new];
+    id workspace = [PlayerFixture new];
+    INTrack *active = [INTrack new];
+    active.source = spotify;
+    app.bundleURL = [NSURL fileURLWithPath:@"/fixture/Spotify.app"];
+    assert([playerURL(nil, (id)app, workspace) isEqual:app.bundleURL]);
+    assert([playerURL(active, (id)app, workspace) isEqual:app.bundleURL]);
+    assert([playerURL(nil, nil, workspace).lastPathComponent isEqual:@"Music.app"]);
+    assert(!playerURL(active, nil, workspace));
+    app.bundleURL = nil;
+    assert(!playerURL(nil, (id)app, workspace));
 }
 
 static void testBrowser(void) {
@@ -140,6 +183,33 @@ static NSTask *sleeper(void) {
     return task;
 }
 
+static void testQueuedTransportStop(void) {
+    // No adapter is bundled with the test binary. Hold the same launch lock
+    // as INTransport so teardown wins while one operation runs and one waits.
+    assert(!adapter(@[]));
+    NSTask *feed = stream = sleeper();
+    NSOperationQueue *queue = commands = [NSOperationQueue new];
+    queue.maxConcurrentOperationCount = 1;
+    NSOperation *first;
+    @synchronized (queue) {
+        INTransport(2, 0);
+        first = queue.operations.firstObject;
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1];
+        while (!first.executing && deadline.timeIntervalSinceNow > 0) [NSThread sleepForTimeInterval:0.001];
+        assert(first.executing);
+        INTransport(3, 0);
+        NSArray<NSOperation *> *both = queue.operations;
+        assert(both.count == 2);
+        INUnsubscribe();
+        assert(queue.suspended && both[0].cancelled && both[1].cancelled);
+    }
+    [first waitUntilFinished];
+    queue.suspended = NO;
+    [queue waitUntilAllOperationsAreFinished];
+    [feed waitUntilExit];
+    assert(!stream && !commands && !command && feed.terminationReason == NSTaskTerminationReasonUncaughtSignal);
+}
+
 static void testStop(BOOL useSignal) {
     // Never start a real subscription. Substitute harmless local children.
     assert(NSApp == nil);
@@ -196,10 +266,12 @@ static void testStreaming(void) {
 int main(void) {
     @autoreleasepool {
         testAudio();
+        testPlayerURL();
         testBrowser();
         testCovers();
         testStop(NO);
         testStop(YES);
+        testQueuedTransportStop();
         testStreaming();
         assert([operation(1,0) isEqual:(@[@"send",@"5"])]);
         assert([operation(2,0) isEqual:(@[@"send",@"2"])]);

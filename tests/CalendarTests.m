@@ -1,6 +1,27 @@
 // Exercise the pure calendar helpers only. These in-memory objects implement
 // the selectors used by the filters. No EventKit store or browser is opened.
+#import <AppKit/AppKit.h>
+#import <EventKit/EventKit.h>
+static EKAuthorizationStatus simulatedPermission = EKAuthorizationStatusDenied;
+static NSUserDefaults *fixtureDefaults;
+@interface FixtureStore : EKEventStore
+@end
+@implementation FixtureStore
++ (EKAuthorizationStatus)authorizationStatusForEntityType:(__unused EKEntityType)type {
+    return simulatedPermission;
+}
+@end
+@interface NSUserDefaults (InletCalendarFixture)
+@property(class, nonatomic, readonly) NSUserDefaults *inletFixtureDefaults;
+@end
+@implementation NSUserDefaults (InletCalendarFixture)
++ (NSUserDefaults *)inletFixtureDefaults { return fixtureDefaults; }
+@end
+#define EKEventStore FixtureStore
+#define standardUserDefaults inletFixtureDefaults
 #import "../native/Calendar.m"
+#undef standardUserDefaults
+#undef EKEventStore
 #include <assert.h>
 
 @interface TestSource : NSObject
@@ -159,7 +180,28 @@ static void testUpcoming(void) {
     assert(sample.start == 0 && sample.seconds == 0);
     char buffer[8];
     assert(!INUpcomingTitle(future.start.timeIntervalSince1970, buffer, sizeof(buffer)));
-    rows = nil;
+
+    // Use an isolated account and simulated EventKit authorization. Truncation
+    // must never split an emoji, and revocation must immediately hide the title.
+    status = Ready;
+    simulatedPermission = EKAuthorizationStatusFullAccess;
+    [fixtureDefaults setObject:fixtureAddress forKey:addressKey];
+    future.start = [NSDate dateWithTimeIntervalSinceNow:180];
+    future.title = @"Meet🌿A";
+    rows = @[future];
+    INUpcoming(&sample);
+    assert(sample.start == future.start.timeIntervalSince1970 && sample.seconds > 0 && sample.seconds <= 180);
+    memset(buffer, 'X', sizeof(buffer));
+    assert(INUpcomingTitle(sample.start, buffer, 7) == 4);
+    assert(memcmp(buffer, "Meet", 4) == 0 && buffer[7] == 'X');
+    assert(INUpcomingTitle(sample.start, buffer, 8) == 8);
+    assert(memcmp(buffer, "Meet🌿", 8) == 0);
+    assert(!INUpcomingTitle(sample.start + 1, buffer, 8));
+    simulatedPermission = EKAuthorizationStatusDenied;
+    assert(!INUpcomingTitle(sample.start, buffer, sizeof(buffer)));
+    assert(!rows && INCalendarStatus() == Denied);
+    INUpcoming(&sample);
+    assert(sample.start == 0 && sample.seconds == 0);
     status = Unrequested;
 }
 
@@ -197,11 +239,14 @@ static void testSnapshots(void) {
 
 int main(void) {
     @autoreleasepool {
+        NSString *domain = [@"Inlet.Tests." stringByAppendingString:NSUUID.UUID.UUIDString];
+        fixtureDefaults = [[NSUserDefaults alloc] initWithSuiteName:domain];
         testLinking();
         testSnapshots();
         testAppointments();
         testGoogleDay();
         testUpcoming();
+        [fixtureDefaults removePersistentDomainForName:domain];
         puts("PASS: account matching, calendar binding, event filtering, local dates and Google day links");
     }
 }

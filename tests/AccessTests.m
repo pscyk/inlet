@@ -5,6 +5,17 @@
 
 static NSPoint lastPress;
 static NSUInteger presses;
+static NSUInteger valueNotifications;
+static NSString *lastDescription;
+
+// Link the fixture against this recorder so it never posts to assistive clients.
+void NSAccessibilityPostNotification(id element, NSAccessibilityNotificationName name) {
+    if ([name isEqual:NSAccessibilityValueChangedNotification]) {
+        assert([element isAccessibilityFocused]);
+        ++valueNotifications;
+        lastDescription = [element accessibilityValueDescription];
+    }
+}
 
 void INAccessClick(double x, double y) {
     lastPress = NSMakePoint(x, y);
@@ -106,6 +117,104 @@ static void sliderAndSelection(NSView *view) {
     assert(presses == count && ![slider isAccessibilityFocused]);
 }
 
+static void drawValues(NSView *view, int seconds, BOOL sound) {
+    char text[32];
+    int length = snprintf(text, sizeof(text), "%d seconds", seconds);
+    INAccessBegin();
+    INAccessItem("Seek", 4, 20, 50, 200, 20, 501);
+    INAccessSlider(seconds, 100, 10, text, length);
+    INAccessItem("Timer sound", 11, 10, 90, 240, 26, 502);
+    INAccessSelection(sound ? 2 : 3);
+    INAccessEnd(view);
+}
+
+static void valueChanges(NSView *view) {
+    INAccessReset();
+    valueNotifications = 0;
+    drawValues(view, 50, YES);
+    assert(key(@"\t", 0, NO));
+    drawValues(view, 51, NO); // normal playback plus an unfocused setting change
+    assert(!valueNotifications);
+    assert(key([NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey], 0, NO));
+    drawValues(view, 52, NO); // normal tick during the hit-test draw
+    assert(!valueNotifications);
+    drawValues(view, 61, NO);
+    assert(valueNotifications == 1 && [lastDescription isEqual:@"61 seconds"]);
+    drawValues(view, 62, NO);
+    drawValues(view, 63, NO);
+    assert(valueNotifications == 1);
+    id slider = INAccessChildren().firstObject;
+    [slider setAccessibilityValue:@77];
+    drawValues(view, 77, NO);
+    assert(valueNotifications == 2 && [lastDescription isEqual:@"77 seconds"]);
+    [slider setAccessibilityValue:@77]; // no change
+    drawValues(view, 78, NO);
+    assert(valueNotifications == 2);
+    [slider setAccessibilityValue:@90]; // a player that ignores the seek
+    drawValues(view, 78, NO);
+    drawValues(view, 78, NO);
+    drawValues(view, 90, NO); // later playback must not revive the expired request
+    assert(valueNotifications == 2);
+    assert(key(@"\t", 0, NO) && key(@" ", 0, NO));
+    drawValues(view, 79, YES);
+    assert(valueNotifications == 3 && [lastDescription isEqual:@"On"]);
+    drawValues(view, 80, YES);
+    assert(valueNotifications == 3);
+    assert(key(@"\r", 0, NO));
+    drawValues(view, 81, NO);
+    assert(valueNotifications == 4 && [lastDescription isEqual:@"Off"]);
+}
+
+static void checkButton(id item) {
+    assert([[item accessibilityRole] isEqual:NSAccessibilityButtonRole]);
+    assert(![item accessibilityValue] && ![item accessibilityMinValue] && ![item accessibilityMaxValue]);
+    assert([item isAccessibilitySelectorAllowed:@selector(accessibilityPerformPress)]);
+    assert(![item isAccessibilitySelectorAllowed:@selector(accessibilityPerformIncrement)]);
+}
+
+static void registrationGuards(NSView *view) {
+    // Reuse one identity across a change in the available media controls.
+    for (int invalid = 0; invalid <= 1; ++invalid) {
+        INAccessBegin();
+        INAccessItem("Seek", 4, 20, 50, 200, 20, 501);
+        INAccessSlider(50, 100, 10, "50 seconds", 10);
+        INAccessEnd(view);
+        id item = INAccessChildren().firstObject;
+        assert([[item accessibilityRole] isEqual:NSAccessibilitySliderRole]);
+        INAccessBegin();
+        INAccessItem("Seek", 4, 20, 50, 200, 20, 501);
+        if (invalid) INAccessSlider(50, 0, 10, "50 seconds", 10);
+        INAccessEnd(view);
+        assert(INAccessChildren().firstObject == item);
+        checkButton(item);
+        assert(![item accessibilityValueDescription] && [item accessibilityPerformPress]);
+    }
+
+    INAccessBegin();
+    INAccessItem("Today", 5, 10, 5, 24, 24, 101);
+    INAccessSelection(1);
+    INAccessItem("Seek", 4, 10, 5, 0, 20, 501);
+    INAccessSlider(50, 100, 10, "50 seconds", 10);
+    INAccessItem("\xff", 1, 10, 5, 24, 24, 502);
+    INAccessSelection(0);
+    INAccessItem("Next", 4, 80, 5, 24, 24, 503);
+    // No invalid slider input may change even part of this button's metadata.
+    INAccessSlider(NAN, 100, 10, "50", 2);
+    INAccessSlider(50, INFINITY, 10, "50", 2);
+    INAccessSlider(50, 100, INFINITY, "50", 2);
+    INAccessSlider(50, 100, 0, "50", 2);
+    INAccessSlider(50, 100, 10, NULL, 2);
+    INAccessSlider(50, 100, 10, "", 0);
+    INAccessSlider(50, 100, 10, "\xff", 1);
+    INAccessEnd(view);
+    NSArray *items = INAccessChildren();
+    assert(items.count == 2);
+    checkButton(items[0]);
+    assert([items[0] isAccessibilitySelected] && [[items[0] accessibilityValueDescription] isEqual:@"Selected"]);
+    checkButton(items[1]);
+    assert(![items[1] accessibilityValueDescription]);
+}
+
 int main(void) {
     @autoreleasepool {
         NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 456, 310)];
@@ -123,9 +232,11 @@ int main(void) {
         INAccessEnd(view);
         assert(key(@" ", 0, NO) && NSEqualPoints(lastPress, NSMakePoint(43, 21)));
         sliderAndSelection(view);
+        registrationGuards(view);
+        valueChanges(view);
         INAccessBegin();
         INAccessEnd(nil);
         assert(!INAccessChildren().count && !key(@"\r", 0, NO));
-        puts("PASS: keyboard focus, changing labels, selection, slider bounds and stale controls");
+        puts("PASS: keyboard focus, changing labels, selection, slider bounds, stale controls and value notifications");
     }
 }

@@ -24,22 +24,22 @@ priv fn today(mut p: Pen, s: Model) needs { Mac } {
     } else {
         let empty = s.track.is_empty()
         let hot = p.hit(20.0, 117.0, 251.0, 55.0, if empty { .Media { command: 5 } } else { .Tab { page: .Player } },
-            if empty { "Open Music" } else { "Show player" })
+            if empty { "Open player" } else { "Show player" })
         cover(22.0, 124.0, 40.0, !empty)
         Mac.text(if empty { "Nothing playing" } else { s.track }, 75.0, 135.0, 196.0, 14.5, 2, if hot { ACCENT } else { WHITE }, 0)
-        Mac.text(if empty { "Open Music  ↗" } else if s.artist.is_empty() { s.source } else { s.artist }, 75.0, 154.0, 196.0, 12.0, 1, DIM, 0)
+        Mac.text(if empty { "Open player  ↗" } else if s.artist.is_empty() { s.source } else { s.artist }, 75.0, 154.0, 196.0, 12.0, 1, DIM, 0)
     }
     transport(mut p, s, 357.0, 144.0, 51.0, 39.0)
 }
 
 priv fn player(mut p: Pen, s: Model, e: Event) needs { Mac } {
     let empty = s.track.is_empty()
-    let tip = if empty { "Open Music" } else { "${s.track}  ·  ${s.source}" }
+    let tip = if empty { "Open player" } else { "${s.track}  ·  ${s.source}" }
     let hover = p.hit(20.0, 6.0, 362.0, 70.0, .Media { command: 5 }, tip)
     music_backdrop(s, 16.0, 4.0, 424.0, 76.0, 16.0)
     cover(28.0, 15.0, 54.0, !empty)
     Mac.text(if empty { "Now Playing" } else { s.track }, 95.0, 31.0, 242.0, 17.5, 3, if hover { ACCENT } else { WHITE }, 0)
-    let detail = if empty { "Open Music  ↗" } else if s.artist.is_empty() { s.source.clone() }
+    let detail = if empty { "Open player  ↗" } else if s.artist.is_empty() { s.source.clone() }
         else { "${s.artist}  ·  ${s.source}" }
     Mac.text(detail, 96.0, 54.0, 241.0, 13.0, 1, 0xe6e4eb, 0)
     wave(402.0, 42.0, e.now, s.playing && e.reduced == 0, ACCENT)

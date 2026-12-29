@@ -2,11 +2,13 @@
 
 Tested on an Apple Silicon Mac running macOS 26.4.1 with Blood 0.0.22. This report covers the local ad hoc build. Public distribution still needs a Developer ID signed and notarized build.
 
+The published `v0.2.0-rc.1` image predates the review fixes for idle player selection, calendar reminders, tip persistence and accessibility. Its original test run covered 37 Blood tests. The following results describe the updated source.
+
 ## Automated checks
 
 | Check | Result |
 | --- | --- |
-| Blood unit tests | 37 passed, covering timing, gestures, message priority, motion, keyboard navigation, timer restart and meeting cues |
+| Blood unit tests | 41 passed on the reviewed source, including tip dismissal during expansion, timer acknowledgement and out-of-order meeting reminders |
 | Eight native suites | Passed. Preferences, playback and volume adapters, Calendar, animation, accessibility, relaunch, timer storage and shortcuts |
 | Build and static checks | Blood check and lint, strict Clang, plist validation and shell syntax passed |
 | Render checks | 30 synthetic previews decoded. Checks cover notched and floating shapes, controls, compact indicators, meeting card, first-use hint and pinned completion |

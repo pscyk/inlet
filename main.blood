@@ -230,9 +230,10 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
         let animating = s.size.follow(goal, dt, e.reduced != 0)
         if dirty || moving {
             let action = draw(s, e, "")
-            if s.tip_visible() && s.size.reveal >= 0.95 { hint_seen = true }
+            let accepted = s.accept_click(action, e.kind)
+            if s.saw_tip(action, accepted) { hint_seen = true }
             next_draw = now + redraw_interval(s)
-            if s.accept_click(action, e.kind) {
+            if accepted {
                 if !s.activate(action, e) { break }
                 if e.kind == 11 && s.open && action != .Pin { s.sticky = true }
                 if s.page == .Calendar && s.open { Mac.calendar_refresh() }
