@@ -107,6 +107,15 @@ priv fn restore_timer(record: TimerRecord, now: f64, wall: f64) -> Countdown {
     t
 }
 
+// Complete the same session at most once. A pending mouse release must
+// not fire the new Start again button that replaces Pause at expiry.
+pub fn Model.tick_timer(mut s: Model, now: f64) -> bool {
+    if !s.timer.tick(now) { return false }
+    if s.pressed == .Start { s.pressed = .Nothing }
+    if !s.open || s.page != .Timer { s.show(.Done, now) }
+    true
+}
+
 pub fn Countdown.save(t: Countdown) needs { Mac } {
     Mac.timer_save(snapshot(t, Mac.wall_time()))
 }

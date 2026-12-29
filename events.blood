@@ -46,7 +46,11 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
         },
         .Close => s.close(),
         .Pin => s.sticky = !s.sticky,
-        .Tab { page } => s.page = page,
+        .Tab { page } => {
+            s.page = page
+            if page == .Timer && s.notice == .Done { s.notice = .None }
+            s.reset_until = 0.0
+        },
         .Media { command } => Mac.control(command, 0.0),
         .Mute => {
             Mac.mute()

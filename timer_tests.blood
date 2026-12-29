@@ -142,3 +142,21 @@ test "when Done clears playback and idle regain their places beside the notch" {
     s.reveal(1509.0, 0.0)
     assert s.page == .Today
 }
+
+test "releasing Pause at expiration never restarts a timer" {
+    let s = Model { open: true, page: .Timer }
+    s.timer.toggle(0.1)
+    assert !s.accept_click(.Start, 1)
+    assert s.tick_timer(1500.2)
+    assert !s.accept_click(.Start, 3)
+    assert s.timer.finished && !s.timer.active()
+}
+
+test "timer completion is visible on a pinned tab without replacing that page" {
+    let s = Model { open: true, page: .Player, sticky: true }
+    s.timer.toggle(5.0)
+    assert s.tick_timer(1506.0)
+    assert s.page == .Player && s.open && s.sticky
+    assert s.notice == .Done && s.until == 1511.0
+    assert !s.tick_timer(1507.0)
+}

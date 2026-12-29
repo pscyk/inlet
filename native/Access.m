@@ -32,6 +32,13 @@ static __weak INButtonElement *focused;
         NSAccessibilityPostNotification(self, NSAccessibilityFocusedUIElementChangedNotification);
     }
 }
+- (BOOL)isAccessibilitySelectorAllowed:(SEL)selector {
+    if (selector == @selector(accessibilityPerformIncrement) ||
+        selector == @selector(accessibilityPerformDecrement) ||
+        selector == @selector(setAccessibilityValue:)) return self.maximum > 0;
+    if (selector == @selector(accessibilityPerformPress)) return self.maximum == 0;
+    return [super isAccessibilitySelectorAllowed:selector];
+}
 - (id)accessibilityValue { return self.maximum > 0 ? @(self.current) : nil; }
 - (NSString *)accessibilityValueDescription { return self.descriptionText; }
 - (id)accessibilityMinValue { return self.maximum > 0 ? @0 : nil; }

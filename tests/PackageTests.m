@@ -11,9 +11,9 @@ static void require(BOOL value, NSString *message) {
 
 static void inspectPreviews(NSString *directory) {
     NSArray *compact = @[@"idle", @"countdown", @"volume", @"brightness", @"audio", @"complete",
-                         @"caps-lock", @"power", @"pill"];
+                         @"caps-lock", @"power", @"pill", @"upcoming-cue", @"skip"];
     NSArray *expanded = @[@"today", @"timer", @"calendar", @"player", @"now-playing", @"track",
-                          @"floating", @"scene-1", @"scene-2", @"scene-3", @"scene-player",
+                          @"floating", @"intro", @"upcoming", @"finished-pinned", @"floating-track", @"scene-1", @"scene-2", @"scene-3", @"scene-player",
                           @"settings", @"settings-1", @"settings-2", @"settings-3"];
     for (NSString *name in [compact arrayByAddingObjectsFromArray:expanded]) {
         @autoreleasepool {

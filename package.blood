@@ -1,6 +1,6 @@
 Package {
     name: "inlet"
-    version: "0.1.2"
+    version: "0.2.0"
     entry: "inlet.main"
     ffi: Ffi {
         symbols: ["IN*"]

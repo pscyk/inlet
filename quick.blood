@@ -4,6 +4,10 @@ namespace inlet
 // Commit only once, after intent is clear. A new touch resets the latch.
 pub fn Model.horizontal(mut s: Model, delta: f64, now: f64) -> i32 {
     if s.dragging != .Nothing || s.pressed != .Nothing { return 0 }
+    if s.swiped && now - s.swipe_at < 0.45 {
+        s.swipe_at = now
+        return 0
+    }
     if s.open {
         if !s.prefs.on(SWIPE) || s.page == .Options { return 0 }
     } else {
@@ -57,10 +61,10 @@ pub fn Model.tip_visible(s: Model) -> bool {
 }
 
 priv fn intro(mut p: Pen) needs { Mac } {
-    let hot = p.hit(21.0, 169.0, 372.0, 31.0, .Learn, "Explore keyboard and gesture controls")
+    let hot = p.hit(21.0, 169.0, 372.0, 31.0, .Learn, "Open Behavior settings")
     Mac.rect(20.0, 169.0, 416.0, 32.0, 14.0, if hot { HOVER } else { PANEL })
     Mac.icon("keyboard", 43.0, 185.0, 13.0, ACCENT)
-    Mac.text("Explore shortcuts and gestures", 63.0, 185.0, 307.0, 12.5, 2, WHITE, 0)
+    Mac.text("Customize hover and swipes", 63.0, 185.0, 307.0, 12.5, 2, WHITE, 0)
     Mac.icon("chevron.right", 373.0, 185.0, 10.0, SOFT)
     p.symbol(418.0, 185.0, 26.0, "xmark", 10.0, DIM, .Dismiss, "Dismiss tip")
 }
@@ -115,4 +119,15 @@ test "first-use hint never expands a closed island" {
     assert s.target(e).h == e.bar + 217.0
     s.keyboard_page(15)
     assert !s.tip_visible()
+}
+
+test "a long swipe with many updates sends one track command" {
+    let s = Model { track: "Example" }
+    s.prefs.set(COMPACT_SKIP, 1)
+    assert s.horizontal(-50.0, 1.0) == 3
+    for i in 1..=12 {
+        assert s.horizontal(-50.0, 1.0 + 0.1 * i.to_f64()) == 0
+    }
+    s.begin_gesture()
+    assert s.horizontal(50.0, 2.3) == 1
 }

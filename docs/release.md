@@ -1,6 +1,6 @@
 # Distribute Inlet for macOS
 
-Inlet 0.1.2 (build 3) is a prerelease for Apple Silicon on macOS 15 or later. These instructions prepare a direct download. The ordinary local build uses an ad hoc signature and stays on your Mac.
+Inlet 0.2.0 (build 4) is a prerelease for Apple Silicon on macOS 15 or later. These instructions prepare a direct download. The ordinary local build uses an ad hoc signature and stays on your Mac.
 
 Start from the intended source revision, run the project checks, and produce a fresh release executable at `.build/Inlet`. The package and release scripts take this binary as input. The disk image script takes a packaged app.
 
@@ -9,8 +9,8 @@ Start from the intended source revision, run the project checks, and produce a f
 The scripts read defaults from `Info.plist`. Set `INLET_VERSION` to three decimal numbers separated by periods and `INLET_BUILD` to a positive integer to override the defaults for a build. Increment the build number for each distribution. These overrides affect the packaged plist and distribution filename. For a permanent version change, also update the source plist and the package version in `package.blood`.
 
 ```sh
-export INLET_VERSION=0.1.2
-export INLET_BUILD=3
+export INLET_VERSION=0.2.0
+export INLET_BUILD=4
 tools/package.sh .build/Inlet .build/Inlet.app
 ```
 
@@ -58,7 +58,7 @@ The signed app includes [Apple Events](https://developer.apple.com/documentation
 **This command sends the signed disk image to Apple's notary service.** Use a new output directory for each run. It leaves public hosting and announcements to the release owner.
 
 ```sh
-tools/release.sh .build/Inlet .build/dist/0.1.2-3
+tools/release.sh .build/Inlet .build/dist/0.2.0-4
 ```
 
 The script verifies the signed app, creates a disk image, and signs the image with the same identity under the separate identifier `in.cyks.Inlet.dmg`. It submits the outer image once using the Keychain profile and waits for `Accepted`. Apple's [distribution guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) covers signing nested code and submitting the outer container.
@@ -74,13 +74,13 @@ xcrun notarytool log SUBMISSION_ID --keychain-profile "$INLET_NOTARY_PROFILE"
 
 ## Check the exact release before publishing
 
-1. Run `(cd .build/dist/0.1.2-3 && shasum -a 256 -c *.sha256)` to verify both downloads.
+1. Run `(cd .build/dist/0.2.0-4 && shasum -a 256 -c *.sha256)` to verify both downloads.
 2. Download the staged DMG in a browser on a clean Mac. Check the icon positions, background, and drag installation. Test first launch offline with quarantine and Gatekeeper intact. Repeat with the ZIP, expanding it in Finder.
 3. Publish the verified DMG and its matching checksum together. Offer the ZIP and its checksum as a second download if desired. Keep both files unchanged after verification.
 
 ## Before a public release
 
-- Build from a clean detached worktree of the merged commit and run `make verify`. Record the commit and the version. Remove the worktree after packaging.
+- Build from a clean detached worktree of the merged commit and run `make verify`, `make benchmark` and `make installer-test DMG=.build/QA.dmg`. Record the commit and the version. Remove the worktree after packaging.
 - Test a fresh install and an upgrade on physical Apple Silicon Macs with macOS 15 and the current macOS. Check a notched laptop, an external monitor, display switching and sleep or wake during a timer.
 - Exercise playback, seek, permission denial and revocation with both Music and Spotify. Check volume and brightness on adjustable and fixed devices. Verify that the app still works when the optional DisplayServices brightness function is missing.
 - Exercise Calendar consent, revocation, missing and duplicate account matches, cross-account isolation, empty schedules, login item registration and removal with the final signed binary in Applications.

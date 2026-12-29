@@ -63,7 +63,7 @@ priv fn alerts(mut p: Pen, s: Model) needs { Mac } {
     flip(mut p, s, CAPS, 164.0, "Caps Lock", "capslock.fill")
     flip(mut p, s, TRACK, 191.0, "New track banners", "music.note")
     flip(mut p, s, SOUND, 218.0, "Timer sound", "bell.fill")
-    flip(mut p, s, UPCOMING, 245.0, "Next event on Today and 5-minute reminder", "calendar.badge.clock")
+    flip(mut p, s, UPCOMING, 245.0, "Next event on Today and 5-minute alert", "calendar.badge.clock")
 }
 
 priv fn general(mut p: Pen, s: Model, now: f64) needs { Mac } {

@@ -67,6 +67,11 @@ static void sliderAndSelection(NSView *view) {
 
     NSArray *items = INAccessChildren();
     id slider = items.firstObject;
+    assert(![items[1] isAccessibilitySelectorAllowed:@selector(accessibilityPerformIncrement)]);
+    assert(![items[1] isAccessibilitySelectorAllowed:@selector(accessibilityPerformDecrement)]);
+    assert(![items[1] isAccessibilitySelectorAllowed:@selector(setAccessibilityValue:)]);
+    assert([slider isAccessibilitySelectorAllowed:@selector(accessibilityPerformIncrement)]);
+    assert(![slider isAccessibilitySelectorAllowed:@selector(accessibilityPerformPress)]);
     assert([[slider accessibilityRole] isEqual:NSAccessibilitySliderRole]);
     assert([[slider accessibilityValueDescription] isEqual:@"50 seconds"]);
     assert([[slider accessibilityMinValue] isEqual:@0] && [[slider accessibilityMaxValue] isEqual:@100]);

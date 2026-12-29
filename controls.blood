@@ -82,7 +82,11 @@ priv fn header(mut p: Pen, s: Model, bar: f64, shift: f64) needs { Mac } {
     tab(mut p, 108.0, y, .Calendar, s.page, "calendar", "Calendar")
     Mac.translate(shift * 2.0, 0.0)
     p.x -= shift * 2.0
-    if s.device.battery >= 0.0 {
+    if s.notice == .Done && s.page != .Timer {
+        let hot = p.hit(333.0, y - 12.0, 60.0, 24.0, .Tab { page: .Timer }, "Time’s up. Show timer")
+        Mac.rect(333.0, y - 10.5, 60.0, 21.0, 10.5, SHADE)
+        Mac.text("Time’s up", 333.0, y, 60.0, 10.5, 2, if hot { WHITE } else { ACCENT }, 1)
+    } else if s.device.battery >= 0.0 {
         Mac.text(percent(s.device.battery), 331.0, y, 35.0, 11.0, 2, SOFT, 2)
         battery(s.device, 370.0, y)
     }

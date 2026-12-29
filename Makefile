@@ -2,7 +2,7 @@ SHELL := /bin/bash
 BLOOD ?= blood
 BIN = .build/Inlet
 APP = .build/Inlet.app
-.PHONY: app verify test check binary previews smoke dmg
+.PHONY: app verify test check binary previews smoke dmg benchmark installer-test
 
 app: binary
 	tools/package.sh $(BIN) $(APP)
@@ -24,6 +24,8 @@ check:
 	bash -n tools/media-adapter.sh
 	bash -n tools/dmg.sh
 	bash -n tools/release.sh
+	bash -n tests/smoke-package.sh
+	bash -n tests/benchmark-playback.sh
 
 previews: app
 	mkdir -p .build/previews
@@ -34,6 +36,7 @@ previews: app
 verify: test check previews
 	codesign --verify --strict --deep $(APP)
 	test "$$(lipo -archs $(BIN))" = arm64
+	tests/smoke-package.sh $(APP)
 
 smoke: app
 	$(APP)/Contents/MacOS/Inlet --smoke-test
@@ -42,3 +45,9 @@ smoke: app
 DMG ?= .build/Inlet.dmg
 dmg: app
 	tools/dmg.sh $(APP) "$(DMG)"
+
+benchmark:
+	BLOOD="$(BLOOD)" tests/benchmark-playback.sh
+
+installer-test: dmg
+	tests/smoke-package.sh "$(DMG)"

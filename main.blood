@@ -69,6 +69,9 @@ priv fn preview(dir: str) needs { Mac } {
     s.position = 104.0
     s.size = s.target(e)
     let _music = draw(s, e, "$dir/now-playing.png")
+    s.notice = .Done
+    let _pinned_complete = draw(s, e, "$dir/finished-pinned.png")
+    s.notice = .None
     s.prefs.set(BACKDROP, 1)
     let _scene_player = draw(s, e, "$dir/scene-player.png")
     s.prefs.set(BACKDROP, 0)
@@ -90,6 +93,15 @@ priv fn preview(dir: str) needs { Mac } {
     s.playing = false
     e.notch = 0.0
     e.bar = 32.0
+    s.notice = .Track
+    s.track = "Sunrise over the inlet"
+    s.artist = "Inlet demo"
+    s.playing = true
+    s.size = s.target(e)
+    let _track_pill = draw(s, e, "$dir/floating-track.png")
+    s.track = ""
+    s.artist = ""
+    s.playing = false
     s.notice = .Light
     s.size = s.target(e)
     let _f = draw(s, e, "$dir/pill.png")
@@ -173,9 +185,8 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             s.notice = .None
             dirty = true
         }
-        if s.timer.tick(now) {
+        if s.tick_timer(now) {
             s.timer.save()
-            if !s.open || s.page != .Timer { s.show(.Done, now) }
             if s.prefs.on(SOUND) { Mac.chime() }
             dirty = true
         }
