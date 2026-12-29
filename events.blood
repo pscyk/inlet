@@ -51,13 +51,22 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
             s.dragging = .Seek
             s.slide(e.x + 228.0, e.kind == 11)
         },
-        .Start => s.timer.toggle(e.now),
-        .Reset => {
-            let n = s.timer.length
-            s.timer.set(n)
+        .Start => {
+            s.timer.toggle(e.now)
+            s.timer.save()
         },
-        .Adjust { minutes } => s.timer.adjust(minutes),
-        .Choose { minutes } => s.timer.set(minutes.to_f64() * 60.0),
+        .Reset => {
+            s.timer.reset()
+            s.timer.save()
+        },
+        .Adjust { minutes } => {
+            s.timer.adjust(minutes)
+            s.timer.save()
+        },
+        .Choose { minutes } => {
+            s.timer.choose(minutes)
+            s.timer.save()
+        },
         .ChooseCalendar => {
             Mac.calendar_choose()
             s.settings_hold = Mac.now() + 2.0

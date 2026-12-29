@@ -1,25 +1,64 @@
 namespace inlet
 
+priv fn timer_choice(mut p: Pen, x: f64, width: f64, text: str, tip: str, action: Action, selected: bool, enabled: bool) needs { Mac } {
+    let hot = enabled && p.hit(x, 18.0, width, 31.0, action, tip)
+    let bg = if hot { HOVER } else if selected { SHADE } else { PANEL }
+    let color = if !enabled { 0x77777e } else if selected { ACCENT } else { WHITE }
+    Mac.rect(x, 18.0, width, 31.0, 15.5, bg)
+    Mac.text(text, x, 33.5, width, 12.5, 2, color, 1)
+}
+
+priv fn timer_step(mut p: Pen, t: Countdown, minutes: i32, x: f64) needs { Mac } {
+    let label = if minutes > 0 { "Add one minute" } else { "Subtract one minute" }
+    let icon = if minutes > 0 { "plus" } else { "minus" }
+    if t.can_adjust(minutes) {
+        p.symbol(x, 82.0, 33.0, icon, 14.0, WHITE, .Adjust { minutes }, label)
+    } else { Mac.icon(icon, x, 82.0, 14.0, 0x77777e) }
+}
+
+priv fn session_controls(mut p: Pen, t: Countdown) needs { Mac } {
+    timer_choice(mut p, 192.0, 74.0, "−1 min", "Subtract one minute", .Adjust { minutes: -1 }, false, t.can_adjust(-1))
+    timer_choice(mut p, 275.0, 74.0, "+1 min", "Add one minute", .Adjust { minutes: 1 }, true, t.can_adjust(1))
+    timer_choice(mut p, 358.0, 74.0, "+5 min", "Add five minutes", .Adjust { minutes: 5 }, false, t.can_adjust(5))
+    let detail = if t.running() {
+        let bytes = Vec.filled<u8>(96, 0)
+        let n = Mac.timer_end(t.left, mut bytes)
+        let end = std.text.from_utf8_slice(bytes[0..n]) ?? ""
+        "Ends at $end"
+    } else { "${duration(t.length - t.left)} elapsed" }
+    Mac.text(detail, 192.0, 82.0, 240.0, 14.0, 1, SOFT, 1)
+    let minutes = (t.base / 60.0).to_u64()
+    let hot = p.hit(350.0, 115.0, 82.0, 36.0, .Reset, "Reset timer to ${minutes} min")
+    Mac.rect(350.0, 115.0, 82.0, 36.0, 18.0, if hot { HOVER } else { PANEL })
+    Mac.text("Reset", 350.0, 133.0, 82.0, 13.5, 2, WHITE, 1)
+}
+
 priv fn timer_page(mut p: Pen, t: Countdown) needs { Mac } {
     Mac.arc(97.0, 83.0, 64.0, 6.0, 1.0, SHADE)
     Mac.arc(97.0, 83.0, 64.0, 6.0, t.left / t.length, ACCENT)
     Mac.text(duration(t.left.ceil()), 34.0, 75.0, 126.0, 31.0, 14, WHITE, 1)
-    let state = if t.finished { "Time’s up" } else if t.running() { "Running" } else if t.active() { "Paused" } else { "Minutes" }
+    let state = if t.finished { "Time’s up" } else if t.running() { "Running" } else if t.paused { "Paused" } else { "Minutes" }
     Mac.text(state, 42.0, 104.0, 110.0, 12.0, 2, ACCENT, 1)
-    let values: Vec<i32> = [5, 10, 25, 45]
-    for i in 0..4 {
-        let n = values[i]
-        let x = 192.0 + i.to_f64() * 62.0
-        p.pill(x, 18.0, 54.0, 29.0, "${n}m", n.to_f64() * 60.0 == t.length, .Choose { minutes: n })
+    let minutes = (t.base / 60.0).to_u64()
+    if t.active() {
+        session_controls(mut p, t)
+    } else {
+        let presets: Vec<i32> = [5, 10, 25, 45]
+        for i in 0..4 {
+            let n = presets[i]
+            timer_choice(mut p, 192.0 + i.to_f64() * 62.0, 54.0, "${n}m",
+                "Set timer to ${n} minutes", .Choose { minutes: n }, n.to_f64() * 60.0 == t.base, true)
+        }
+        timer_step(mut p, t, -1, 210.0)
+        Mac.text("${minutes} min", 238.0, 82.0, 148.0, 14.0, 2, SOFT, 1)
+        timer_step(mut p, t, 1, 414.0)
     }
-    p.symbol(215.0, 82.0, 33.0, "minus", 13.0, WHITE, .Adjust { minutes: -1 }, "Subtract one minute")
-    Mac.text("1 min", 250.0, 82.0, 76.0, 13.5, 2, SOFT, 1)
-    p.symbol(354.0, 82.0, 33.0, "plus", 13.0, WHITE, .Adjust { minutes: 1 }, "Add one minute")
-    p.symbol(412.0, 82.0, 33.0, "arrow.counterclockwise", 14.0, WHITE, .Reset, "Reset timer")
-    let label = if t.running() { "Pause" } else if t.finished { "Start again" } else if t.active() { "Resume" } else { "Start timer" }
-    let hover = p.hit(192.0, 115.0, 240.0, 36.0, .Start, label)
-    Mac.rect(192.0, 115.0, 240.0, 36.0, 18.0, if hover { WHITE } else { ACCENT })
-    Mac.text(label, 192.0, 133.0, 240.0, 14.0, 3, 0, 1)
+    let label = if t.running() { "Pause" } else if t.paused { "Resume" }
+        else if t.finished { "Start ${minutes} min again" } else { "Start timer" }
+    let w = if t.active() { 149.0 } else { 240.0 }
+    let hover = p.hit(192.0, 115.0, w, 36.0, .Start, label)
+    Mac.rect(192.0, 115.0, w, 36.0, 18.0, if hover { WHITE } else { ACCENT })
+    Mac.text(label, 192.0, 133.0, w, 14.0, 3, 0, 1)
 }
 
 priv fn month_grid() needs { Mac } {

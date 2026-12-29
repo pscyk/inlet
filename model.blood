@@ -15,50 +15,6 @@ pub enum Action {
     Login, Import, Export, Restore
 }
 
-@derive(Copy)
-pub struct Countdown {
-    length: f64 = 1500.0
-    left: f64 = 1500.0
-    deadline: f64 = 0.0
-    finished: bool = false
-}
-
-pub fn Countdown.running(t: Countdown) -> bool { t.deadline > 0.0 }
-pub fn Countdown.active(t: Countdown) -> bool { t.running() || t.left < t.length }
-pub fn Countdown.set(mut t: Countdown, seconds: f64) {
-    t = Countdown { length: seconds, left: seconds }
-}
-pub fn Countdown.toggle(mut t: Countdown, now: f64) {
-    if t.running() {
-        t.left = (t.deadline - now).max(0.0)
-        t.deadline = 0.0
-    } else {
-        if t.finished || t.left <= 0.0 { t.left = t.length }
-        t.finished = false
-        t.deadline = now + t.left
-    }
-}
-pub fn Countdown.tick(mut t: Countdown, now: f64) -> bool {
-    if !t.running() { return false }
-    t.left = (t.deadline - now).max(0.0)
-    if t.left > 0.0 { return false }
-    t.deadline = 0.0
-    t.finished = true
-    true
-}
-pub fn Countdown.adjust(mut t: Countdown, minutes: i32) {
-    let step = minutes.to_f64() * 60.0
-    if t.active() && !t.finished {
-        let extra = step.clamp((1.0 - t.left).min(0.0), 5940.0 - t.length)
-        t.length += extra
-        t.left += extra
-        if t.running() { t.deadline += extra }
-    } else {
-        let duration = (t.length + step).clamp(60.0, 5940.0)
-        t.set(duration)
-    }
-}
-
 priv fn digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 priv fn duration(seconds: f64) -> str {
     let s = seconds.clamp(0.0, 359999.0).to_u64()

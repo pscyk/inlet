@@ -1,0 +1,144 @@
+namespace inlet
+
+test "running timer restores after elapsed sleep or restart with a new time origin" {
+    let t = Countdown {}
+    t.choose(10)
+    t.toggle(1500.0)
+    assert !t.tick(1510.25)
+    t.adjust(1)
+    let record = snapshot(t, 10000.0)
+    let resumed = restore_timer(record, 50.0, 10300.0)
+    assert resumed.running() && !resumed.paused
+    assert resumed.base == 600.0 && resumed.length == 660.0
+    assert resumed.left == 349.75 && resumed.deadline == 399.75
+    assert !resumed.tick(399.5)
+    assert resumed.tick(399.75)
+    assert !resumed.tick(401.0)
+    assert !resumed.active()
+}
+
+test "a timer which ended while quit never rings on relaunch" {
+    let t = Countdown {}
+    t.choose(5)
+    t.toggle(10.0)
+    t.adjust(5)
+    let record = snapshot(t, 1000.0)
+    let late = restore_timer(record, 1.0, 1600.0)
+    assert !late.active() && !late.finished && late.left == 300.0
+    assert !late.tick(55.0)
+    let much_later = restore_timer(record, 1.0, 2000.0)
+    assert !much_later.tick(50000.0)
+    assert !much_later.active()
+    assert t.tick(610.0)
+    let completed = restore_timer(snapshot(t, 1600.0), 2.0, 1601.0)
+    assert !completed.active() && completed.left == 300.0
+}
+
+test "an immediate pause is a paused session and survives a restart" {
+    let t = Countdown {}
+    t.toggle(20.0)
+    t.toggle(20.0)
+    assert t.active() && t.paused && t.left == t.length
+    let frozen = restore_timer(snapshot(t, 1000.0), 1.0, 99999.0)
+    assert frozen.paused && !frozen.running() && frozen.left == 1500.0
+    assert !frozen.tick(300.0)
+    frozen.toggle(301.0)
+    assert frozen.running() && frozen.deadline == 1801.0
+}
+
+test "paused adjustments preserve elapsed and reset uses selected minutes after restore" {
+    let t = Countdown {}
+    t.choose(10)
+    t.toggle(5.5)
+    t.toggle(31.0)
+    t.adjust(5)
+    t.adjust(-1)
+    let restored = restore_timer(snapshot(t, 1010.0), 5.0, 88888.0)
+    assert restored.paused && restored.left == 814.5 && restored.length == 840.0
+    restored.reset()
+    assert restored.left == 600.0 && restored.length == 600.0
+    assert !restored.active() && !restored.finished
+    let ready = restore_timer(snapshot(restored, 4000.0), 3.0, 4001.0)
+    assert ready.base == 600.0 && ready.left == 600.0 && !ready.active()
+}
+
+test "an old preset cannot replace a running or paused session" {
+    let t = Countdown {}
+    t.choose(45)
+    t.toggle(100.0)
+    t.choose(5)
+    assert t.running() && t.deadline == 2800.0 && t.base == 2700.0
+    t.toggle(200.0)
+    t.choose(25)
+    assert t.paused && t.left == 2600.0 && t.base == 2700.0
+    t.reset()
+    t.choose(10)
+    assert t.base == 600.0 && t.left == 600.0
+}
+
+test "quick actions apply whole minutes without crossing the countdown limits" {
+    let t = Countdown {}
+    t.choose(97)
+    t.toggle(5.0)
+    assert !t.can_adjust(5)
+    t.adjust(5)
+    assert t.length == 5820.0 && t.deadline == 5825.0
+    assert t.can_adjust(1)
+    t.adjust(1)
+    t.adjust(1)
+    assert t.length == 5940.0 && !t.can_adjust(1)
+    assert !t.tick(5885.0)
+    assert t.left == 60.0 && !t.can_adjust(-1)
+    t.adjust(-1)
+    assert t.length == 5940.0 && t.left == 60.0
+    assert !t.tick(5944.5)
+    t.adjust(-1)
+    assert t.left == 0.5 && t.deadline == 5945.0
+    assert t.tick(5945.0)
+    t.toggle(6000.0)
+    assert t.length == 5820.0 && t.left == 5820.0
+}
+
+test "backwards clock change does not lengthen a saved running session" {
+    let t = Countdown {}
+    t.toggle(310.0)
+    assert !t.tick(350.0)
+    let record = snapshot(t, 90000.0)
+    let restored = restore_timer(record, 2.0, 40000.0)
+    assert restored.left == 1460.0 && restored.deadline == 1462.0
+}
+
+test "invalid and missing timer records recover to a usable idle selection" {
+    let missing = restore_timer(TimerRecord {}, 1.0, 100.0)
+    assert !missing.active() && missing.left == 1500.0
+    let record = TimerRecord { base: 600.0, length: 90.0, left: 1.0, end: 140.0 }
+    let invalid = restore_timer(record, 1.0, 100.0)
+    assert !invalid.active() && invalid.left == 600.0
+    record.length = 600.0
+    record.left = 650.0
+    assert !restore_timer(record, 1.0, 100.0).active()
+    record.left = 50.0
+    record.end = -100.0
+    assert !restore_timer(record, 1.0, 100.0).active()
+}
+
+test "when Done clears playback and idle regain their places beside the notch" {
+    let s = Model { playing: true, track: "Playback" }
+    let e = Event { notch: 210.0, bar: 36.0 }
+    let player = s.target(e)
+    s.timer.toggle(2.0)
+    assert s.timer.tick(1502.0)
+    s.show(.Done, 1502.0)
+    assert s.target(e).h == e.bar && s.target(e).w > player.w
+    s.notice = .None
+    assert s.target(e).w == player.w && !s.timer.active()
+    s.reveal(1508.0, 0.0)
+    assert s.page == .Player
+    s.close()
+    s.track = ""
+    s.playing = false
+    let idle = Model {}
+    assert s.target(e).w == idle.target(e).w
+    s.reveal(1509.0, 0.0)
+    assert s.page == .Today
+}

@@ -33,6 +33,10 @@ priv extern service Mac {
     fn haptic() = "INHaptic"
     fn text_width(value: [u8], size: f64, style: i32) -> f64 = "INWidth"
     fn chime() = "INChime"
+    fn wall_time() -> f64 = "INWallTime"
+    fn timer_load(mut record: TimerRecord) = "INTimerLoad"
+    fn timer_save(record: TimerRecord) = "INTimerSave"
+    fn timer_end(seconds: f64, mut data: [u8]) -> u64 = "INTimerEnd"
 
     fn sensors() = "INSensorsRefresh"
     fn sensor(key: i32) -> f64 = "INSensor"

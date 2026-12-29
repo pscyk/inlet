@@ -116,6 +116,7 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
     s.prefs.apply()
     let e = Event {}
     Mac.poll(0.0, mut e)
+    if !smoke { s.timer = Countdown.load(e.now) }
     s.size = s.target(e)
     if !smoke { s.read_player(e.now) }
     let last = start
@@ -147,8 +148,8 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             dirty = true
         }
         if s.timer.tick(now) {
-            if s.open { s.page = .Timer }
-            else { s.show(.Done, now) }
+            s.timer.save()
+            if !s.open || s.page != .Timer { s.show(.Done, now) }
             if s.prefs.on(SOUND) { Mac.chime() }
             dirty = true
         }
