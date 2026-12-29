@@ -121,9 +121,10 @@ priv fn draw(s: Model, e: Event, path: str) -> Action needs { Mac } {
         if s.notice == .Track {
             let y = if e.notch > 0.0 { e.bar + 32.0 } else { h / 2.0 }
             track_banner(s, y, w)
+            if e.notch == 0.0 { wave(w - 49.0, y, e.now, s.playing && e.reduced == 0, ACCENT) }
         }
         Mac.pop()
-        Mac.register("Open Inlet", 0.0, 0.0, w, h)
+        Mac.register("Open Inlet", 0.0, 0.0, w, h, 0)
         p.hot = .Reveal
     }
     if fade > 0.35 {

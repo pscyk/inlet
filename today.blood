@@ -41,6 +41,7 @@ priv fn player(mut p: Pen, s: Model, e: Event) needs { Mac } {
     Mac.text(detail, 96.0, 54.0, 241.0, 13.0, 1, 0xe6e4eb, 0)
     wave(402.0, 42.0, e.now, s.playing && e.reduced == 0, ACCENT)
     let seek = s.length > 0.0 && p.hit(24.0, 83.0, 408.0, 22.0, .Seek, "Seek")
+    if s.length > 0.0 { Mac.slider(s.position, s.length, 10.0, media_time(s.position, s.length)) }
     let ratio = if s.length > 0.0 { s.position / s.length } else { 0.0 }
     bar_fill(24.0, 94.0, 408.0, if seek { 7.0 } else { 4.5 }, ratio, if seek { ACCENT } else { SOFT })
     Mac.text(if empty { "–:––" } else { media_time(s.position, s.length) }, 24.0, 110.0, 90.0, 11.0, 5, DIM, 0)
@@ -50,6 +51,7 @@ priv fn player(mut p: Pen, s: Model, e: Event) needs { Mac } {
         p.symbol(240.0, 147.0, 34.0, speaker(s.device), 15.5, WHITE, .Mute, "Mute or unmute")
         let slide = p.hit(265.0, 131.0, 121.0, 32.0, .Volume, "Volume")
         let v = if s.device.muted > 0.0 { 0.0 } else { s.device.volume }
+        Mac.slider(v, 1.0, 0.05, percent(v))
         bar_fill(265.0, 147.0, 121.0, if slide { 8.0 } else { 5.0 }, v, if slide { ACCENT } else { WHITE })
         Mac.text(percent(v), 391.0, 147.0, 41.0, 12.0, 5, SOFT, 2)
     } else {

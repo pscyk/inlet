@@ -1,8 +1,73 @@
-// No app launches or media commands. Exercise the actual stream parser,
-// control mapping and session selection with synthetic local data.
+// Synthetic sessions, mock Core Audio devices and short-lived sleep processes
+// only. No real players are opened, queried or controlled.
 #import "../native/Media.m"
 #import "../native/NowPlaying.m"
 #include <assert.h>
+
+#import <CoreAudio/CoreAudio.h>
+#import <AudioToolbox/AudioHardwareService.h>
+
+static Float32 fixtureLevel;
+static UInt32 fixtureMute;
+static BOOL hasMute, readOnly;
+static int writes;
+static AudioDeviceID route = 42;
+
+static OSStatus fixtureRead(const AudioObjectPropertyAddress *key, void *out) {
+    switch (key->mSelector) {
+        case kAudioHardwarePropertyDefaultOutputDevice: *(AudioDeviceID *)out = route; return noErr;
+        case kAudioHardwareServiceDeviceProperty_VirtualMainVolume: *(Float32 *)out = fixtureLevel; return noErr;
+        case kAudioDevicePropertyMute:
+            if (!hasMute) return kAudioHardwareUnknownPropertyError;
+            *(UInt32 *)out = fixtureMute;
+            return noErr;
+        default: return kAudioHardwareUnknownPropertyError;
+    }
+}
+static OSStatus fixtureWrite(const AudioObjectPropertyAddress *key, const void *value) {
+    assert(!readOnly);
+    writes++;
+    if (key->mSelector == kAudioHardwareServiceDeviceProperty_VirtualMainVolume) {
+        fixtureLevel = *(const Float32 *)value;
+    } else {
+        assert(hasMute && key->mSelector == kAudioDevicePropertyMute);
+        fixtureMute = *(const UInt32 *)value;
+    }
+    return noErr;
+}
+
+#define AudioObjectGetPropertyData(device, key, qsize, qualifier, size, out) fixtureRead(key, out)
+#define AudioObjectSetPropertyData(device, key, qsize, qualifier, size, in) ((void)(size), fixtureWrite(key, in))
+#define AudioObjectIsPropertySettable(device, key, out) ((void)(key), *(out) = !readOnly, noErr)
+#define AudioObjectAddPropertyListenerBlock(device, key, queue, block) ((void)(block))
+#define AudioObjectRemovePropertyListenerBlock(device, key, queue, block) ((void)(block))
+#import "../native/Sensors.m"
+
+static void testAudio(void) {
+    fixtureLevel = 0.375f;
+    INToggleMute();
+    assert(fixtureLevel == 0 && INSensor(Mute) == 1);
+    INToggleMute();
+    assert(fixtureLevel == 0.375f && INSensor(Mute) == 0);
+    INToggleMute();
+    route++;
+    INToggleMute();
+    assert(fixtureLevel == 0); // Don't restore the previous device's level.
+    INSetVolume(0.5);
+    assert(fixtureLevel == 0.5f && INSensor(Mute) == 0);
+    hasMute = YES;
+    INToggleMute();
+    assert(fixtureMute == 1 && fixtureLevel == 0.5f);
+    INSetVolume(0.5);
+    assert(fixtureMute == 0);
+    int before = writes;
+    INSetVolume(0.5);
+    INSetVolume(NAN);
+    readOnly = YES;
+    INSetVolume(0.75);
+    INToggleMute();
+    assert(INSensor(Volume) < 0 && writes == before);
+}
 
 static void testBrowser(void) {
     NSMutableDictionary *sample = [@{
@@ -12,7 +77,7 @@ static void testBrowser(void) {
         @"elapsedTimeMicros": @6000000, @"playbackRate": @1.5
     } mutableCopy];
     double started = now();
-    systemTrack = decodeSession(sample, 130, started);
+    systemTrack = decodeSession(sample, 130, started, nil);
     assert(systemTrack.system && systemTrack.playing);
     assert(systemTrack.position == 21 && systemTrack.duration == 240);
     current = [INTrack new];
@@ -25,20 +90,82 @@ static void testBrowser(void) {
     systemTrack.timestamp -= 2;
     assert(INMediaValue(1) >= 24);
     sample[@"playing"] = @NO;
-    systemTrack = decodeSession(sample, 130, started - 120);
+    systemTrack = decodeSession(sample, 130, started - 120, nil);
     assert(INMediaValue(1) == 6 && INMediaValue(0) == 0);
+    current.playing = YES;
+    current.timestamp = systemTrack.timestamp - 1;
+    assert(selected() == systemTrack);
+    current.timestamp = systemTrack.timestamp + 1;
+    assert(selected() == current);
     sample[@"playing"] = @YES;
     sample[@"parentApplicationBundleIdentifier"] = @"com.apple.Safari";
-    systemTrack = decodeSession(sample, 500, started);
+    systemTrack = decodeSession(sample, 500, started, nil);
     assert([systemTrack.source isEqual:@"com.apple.Safari"]);
     assert(INMediaValue(1) == 240);
-    assert(!decodeSession(@{}, 0, 0));
+    assert(!decodeSession(@{}, 0, 0, nil));
     sample[@"title"] = NSNull.null;
-    assert(!decodeSession(sample, 0, 0));
+    assert(!decodeSession(sample, 0, 0, nil));
     systemTrack = nil;
     assert(selected() == current);
     current = nil;
     assert(INMediaValue(3) == 0);
+}
+
+static void testCovers(void) {
+    NSBitmapImageRep *pixels = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:512
+        pixelsHigh:256 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+        colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    NSData *png = [pixels representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    NSDictionary *song = @{@"bundleIdentifier": @"example.mock", @"title": @"Demo",
+                           @"artworkData": [png base64EncodedStringWithOptions:0]};
+    NSCache *covers = [NSCache new];
+    INTrack *first = decodeSession(song, 0, 0, covers);
+    INTrack *second = decodeSession(song, 0, 0, covers);
+    assert(first.art.size.width == 256 && first.art.size.height == 128);
+    assert(first.art == second.art);
+    current = first;
+    systemTrack = second;
+    second.art = nil;
+    assert(INMediaCover() == first.art);
+    second.title = @"Other";
+    assert(!INMediaCover());
+    current = systemTrack = nil;
+}
+
+static NSTask *sleeper(void) {
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/bin/sleep"];
+    task.arguments = @[@"3"];
+    assert([task launchAndReturnError:nil]);
+    return task;
+}
+
+static void testStop(BOOL useSignal) {
+    // Never start a real subscription. Substitute harmless local children.
+    assert(NSApp == nil);
+    mediaQueue = dispatch_queue_create("test.mock", DISPATCH_QUEUE_SERIAL);
+    observeTermination();
+    NSTask *feed = stream = sleeper();
+    NSTask *control = command = sleeper();
+    commands = [NSOperationQueue new];
+    NSUInteger initialUpdates = updatesReceived;
+    if (useSignal) {
+        assert(terminationSource);
+        assert(kill(getpid(), SIGTERM) == 0);
+    } else {
+        handleSession(@{}, lifecycle, nil); // This delayed frame must not be published.
+        [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationWillTerminateNotification object:nil];
+    }
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:1.5];
+    do {
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+    } while (end.timeIntervalSinceNow > 0 && (feed.running || control.running));
+    assert(!feed.running && !control.running && !stream && !command && !commands);
+    assert(feed.terminationReason == NSTaskTerminationReasonUncaughtSignal);
+    assert(control.terminationReason == NSTaskTerminationReasonUncaughtSignal);
+    assert(!terminationSource && !terminationObserver && !mediaQueue);
+    assert(updatesReceived == initialUpdates);
+    INMediaStop(); // Safe on the final host cleanup path as well.
 }
 
 static void testStreaming(void) {
@@ -68,14 +195,18 @@ static void testStreaming(void) {
 
 int main(void) {
     @autoreleasepool {
+        testAudio();
         testBrowser();
+        testCovers();
+        testStop(NO);
+        testStop(YES);
         testStreaming();
         assert([operation(1,0) isEqual:(@[@"send",@"5"])]);
         assert([operation(2,0) isEqual:(@[@"send",@"2"])]);
         assert([operation(3,0) isEqual:(@[@"send",@"4"])]);
         assert([operation(4,3.25) isEqual:(@[@"seek",@"3250000"])]);
         assert(!operation(4,NAN) && !operation(4,-1) && !operation(5,0));
-        puts("PASS: browser sessions, live pipe updates, playback position and command arguments");
+        puts("PASS: media, artwork cache, stream parsing, mouse volume, mute, AppKit and SIGTERM cleanup");
     }
     return 0;
 }

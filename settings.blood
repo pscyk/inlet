@@ -6,6 +6,7 @@ priv fn flip(mut p: Pen, s: Model, index: u64, y: f64, label: str, icon: str) ne
     if p.hit(16.0, y - 15.0, 424.0, 30.0, action, label) {
         Mac.rect(16.0, y - 15.0, 424.0, 30.0, 9.0, PANEL)
     }
+    Mac.selection(if active { 2 } else { 3 })
     Mac.icon(icon, 35.0, y, 13.0, SOFT)
     Mac.text(label, 55.0, y, 310.0, 13.0, 1, WHITE, 0)
     Mac.rect(394.0, y - 9.0, 33.0, 18.0, 9.0, if active { ACCENT } else { HOVER })
@@ -34,7 +35,8 @@ priv fn appearance(mut p: Pen, s: Model) needs { Mac } {
         let hover = p.hit(x - 17.0, 161.0, 34.0, 32.0, .Setting { index: ACCENT_KEY, value: i }, names[j])
         if hover { Mac.arc(x, 177.0, 14.0, 1.5, 1.0, DIM) }
         Mac.rect(x - 10.5, 166.5, 21.0, 21.0, 10.5, swatch(i))
-        if s.prefs.get(ACCENT_KEY) == i { Mac.icon("checkmark", x, 177.0, 11.0, 0) }
+        if s.prefs.get(ACCENT_KEY) == i { Mac.selection(1)
+            Mac.icon("checkmark", x, 177.0, 11.0, 0) }
     }
     choices(mut p, s, IDLE, 215.0, "When idle", ["Date", "Time", "Clean", "Power"])
     choices(mut p, s, SCREEN, 250.0, "Display", ["Prefer notch", "Main display"])

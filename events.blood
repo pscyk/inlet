@@ -45,11 +45,11 @@ pub fn Model.activate(mut s: Model, action: Action, e: Event) -> bool needs { Ma
         },
         .Volume => {
             s.dragging = .Volume
-            s.slide(e.x + 228.0, false)
+            s.slide(e.x + 228.0, e.kind == 11)
         },
         .Seek => {
             s.dragging = .Seek
-            s.slide(e.x + 228.0, false)
+            s.slide(e.x + 228.0, e.kind == 11)
         },
         .Start => s.timer.toggle(e.now),
         .Reset => {

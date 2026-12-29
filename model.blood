@@ -154,6 +154,7 @@ pub struct Model {
     until: f64 = 0.0
     size: Size = Size {}
     dragging: Action = .Nothing
+    pressed: Action = .Nothing
     position: f64 = 0.0
     length: f64 = 0.0
     playing: bool = false
@@ -185,6 +186,7 @@ pub fn Model.close(mut s: Model) {
     s.entered = 0.0
     s.leave_at = 0.0
     s.dragging = .Nothing
+    s.pressed = .Nothing
     if s.page == .Options { s.page = .Today }
 }
 pub fn Model.reveal(mut s: Model, now: f64, hold: f64) {
@@ -203,7 +205,7 @@ pub fn Model.hover(mut s: Model, e: Event) {
     if !inside {
         s.blocked = false
         s.entered = 0.0
-        if s.open && !s.sticky && s.dragging == .Nothing && e.now >= s.leave_at && e.now >= s.settings_hold { s.close() }
+        if s.open && !s.sticky && s.dragging == .Nothing && s.pressed == .Nothing && e.now >= s.leave_at && e.now >= s.settings_hold { s.close() }
     } else if s.open {
         s.leave_at = e.now + if s.page == .Options { s.prefs.close_delay().max(0.9) } else { s.prefs.close_delay() }
     } else if !s.blocked && s.prefs.get(HOVER_DELAY) != 3 {

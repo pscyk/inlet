@@ -1,5 +1,5 @@
-// The AppKit host keeps the window nonactivating. All layout, animation,
-// interaction and activity selection run in the Blood event loop.
+// The AppKit host is nonactivating until the user requests keyboard focus.
+// Blood controls layout, transitions, interaction and activity selection.
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <mach/mach_time.h>
@@ -17,10 +17,29 @@ static void *pool;
 static double notch, bar;
 static int pending;
 static double scroll;
-static BOOL previewing, primaryOnly;
+static BOOL previewing, primaryOnly, testing;
 static NSPoint actionPoint;
 static NSTrackingArea *tracking;
 static BOOL navigating;
+static NSString *const revealRequest = @"in.cyks.Inlet.Reveal";
+
+static BOOL alreadyRunning(void) {
+    NSRunningApplication *me = NSRunningApplication.currentApplication;
+    if (!me.bundleIdentifier.length) return NO;
+    for (NSRunningApplication *app in
+         [NSRunningApplication runningApplicationsWithBundleIdentifier:me.bundleIdentifier]) {
+        if (app.processIdentifier == me.processIdentifier || app.terminated) continue;
+        NSComparisonResult priority = me.launchDate && app.launchDate ?
+            [app.launchDate compare:me.launchDate] : NSOrderedSame;
+        if (priority == NSOrderedAscending ||
+           (priority == NSOrderedSame && app.processIdentifier < me.processIdentifier)) {
+            [NSDistributedNotificationCenter.defaultCenter postNotificationName:revealRequest
+                object:me.bundleIdentifier userInfo:nil deliverImmediately:YES];
+            return YES;
+        }
+    }
+    return NO;
+}
 
 @interface InletPanel : NSPanel
 @end
@@ -71,9 +90,9 @@ void INAccessClick(double x, double y) {
         NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved owner:self userInfo:nil];
     [self addTrackingArea:tracking];
 }
-- (void)mouseEntered:(NSEvent *)event { pending = 8; }
-- (void)mouseMoved:(NSEvent *)event { pending = 8; }
-- (void)mouseExited:(NSEvent *)event { pending = 8; }
+- (void)mouseEntered:(NSEvent *)event { if (!pending) pending = 8; }
+- (void)mouseMoved:(NSEvent *)event { if (!pending) pending = 8; }
+- (void)mouseExited:(NSEvent *)event { if (!pending) pending = 8; }
 - (void)mouseDown:(NSEvent *)event { actionPoint = [self.window convertPointToScreen:event.locationInWindow];
     INAccessReset();
     pending = (event.modifierFlags & NSEventModifierFlagOption) ? 10 : 1; }
@@ -82,6 +101,7 @@ void INAccessClick(double x, double y) {
 - (void)rightMouseDown:(NSEvent *)event { actionPoint = [self.window convertPointToScreen:event.locationInWindow]; pending = 4; }
 - (void)scrollWheel:(NSEvent *)event {
     if (event.momentumPhase != NSEventPhaseNone) return;
+    if (event.scrollingDeltaY == 0 && event.scrollingDeltaX == 0) return;
     BOOL horizontal = fabs(event.scrollingDeltaX) > fabs(event.scrollingDeltaY);
     scroll = horizontal ? event.scrollingDeltaX : event.scrollingDeltaY;
     if (!event.hasPreciseScrollingDeltas) scroll *= 10;
@@ -112,6 +132,8 @@ static void chooseScreen(void) {
     return NO;
 }
 - (void)wake:(NSNotification *)note { chooseScreen(); }
+- (void)reveal:(NSNotification *)note { pending = 9; }
+- (void)motionChanged:(NSNotification *)note { if (!pending) pending = 8; }
 @end
 static Host *host;
 
@@ -121,14 +143,21 @@ static double continuousTime(void) {
     return (double)mach_continuous_time() * info.numer / info.denom / 1e9;
 }
 
-double INStart(int preview) {
+double INStart(int mode) {
     pool = objc_autoreleasePoolPush();
     [NSApplication sharedApplication];
-    previewing = preview;
+    previewing = mode == 1;
+    testing = mode == 2;
+    if (!previewing && !testing && alreadyRunning()) return -1;
     if (!previewing) {
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         host = [Host new];
         NSApp.delegate = host;
+        if (!testing)
+            [NSDistributedNotificationCenter.defaultCenter addObserver:host selector:@selector(reveal:)
+                name:revealRequest object:NSBundle.mainBundle.bundleIdentifier];
+        [NSWorkspace.sharedWorkspace.notificationCenter addObserver:host selector:@selector(motionChanged:)
+            name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
         [NSWorkspace.sharedWorkspace.notificationCenter addObserver:host selector:@selector(wake:)
             name:NSWorkspaceDidWakeNotification object:nil];
         [NSApp finishLaunching];
@@ -151,8 +180,10 @@ double INStart(int preview) {
         view.wantsLayer = YES;
         view.layer = [CALayer layer];
         panel.contentView = view;
-        INSensorsStart();
-        INMediaStart();
+        if (!testing) {
+            INSensorsStart();
+            INMediaStart();
+        }
     }
     return continuousTime();
 }
@@ -185,6 +216,7 @@ void INPresent(CGImageRef image, double w, double h, NSString *tip) {
     BOOL resize = !NSEqualRects(frame, panel.frame);
     if (resize) [panel setFrame:frame display:NO];
     panel.contentView.layer.contents = (__bridge id)image;
+    INUpdateWave(panel.contentView.layer, h);
     if ((tip.length || panel.contentView.toolTip) && ![panel.contentView.toolTip isEqualToString:tip])
         panel.contentView.toolTip = tip.length ? tip : nil;
     if (!panel.visible) [panel orderFrontRegardless];
@@ -193,9 +225,14 @@ void INPresent(CGImageRef image, double w, double h, NSString *tip) {
     INAccessEnd(panel.contentView);
 }
 
+BOOL INPanelLive(void) { return panel != nil && !previewing; }
 double INNow(void) { return continuousTime(); }
 void INStop(void) {
-    INMediaStop();
+    if (host) {
+        [NSDistributedNotificationCenter.defaultCenter removeObserver:host];
+        [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:host];
+    }
+    if (!testing && panel) INMediaStop();
     [panel orderOut:nil];
     objc_autoreleasePoolPop(pool);
     pool = NULL;

@@ -1,12 +1,16 @@
 // Stateless drawing calls from Blood, in top-left points at Retina scale.
 #import "Bridge.h"
 #import "Access.h"
+#import <QuartzCore/QuartzCore.h>
 #import "Media.h"
 
 static CGContextRef ctx;
 static CGImageRef landscape;
 static double width, height;
 static CGRect ring;
+static NSColor *waveColor;
+static CGPoint waveCenter;
+static CALayer *waveLayer;
 static NSGraphicsContext *previous;
 static NSMutableDictionary<NSString *, NSImage *> *symbols;
 static int accentColor = 0xff995c, accentShade = 0x462716;
@@ -28,6 +32,7 @@ void INBegin(double w, double h) {
     width = w; height = h;
     INAccessBegin();
     ring = CGRectZero;
+    waveColor = nil;
     CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     ctx = CGBitmapContextCreate(NULL, 2*w, 2*h, 8, 0, srgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(srgb);
@@ -48,10 +53,10 @@ void INStoreArt(void) {
     if (landscape) CGImageRelease(landscape);
     landscape = finish();
 }
-void INRegister(const void *label, size_t count, double x, double y, double w, double h) {
+void INRegister(const void *label, size_t count, double x, double y, double w, double h, uint64_t identity) {
     CGRect frame = CGContextConvertRectToDeviceSpace(ctx, CGRectMake(x,y,w,h));
     double left = CGRectGetMinX(frame)/2, top = CGRectGetMinY(frame)/2;
-    if (INAccessItem(label,count,left,top,w,h)) ring = CGRectMake(left,top,w,h);
+    if (INAccessItem(label,count,left,top,w,h,identity)) ring = CGRectMake(left,top,w,h);
 }
 void INEnd(const void *tip, size_t tlen, const void *path, size_t plen) {
     if (!CGRectIsEmpty(ring)) {
@@ -73,6 +78,49 @@ void INEnd(const void *tip, size_t tlen, const void *path, size_t plen) {
     INPresent(image, width, height, string(tip,tlen));
     CGImageRelease(image);
 }
+// The five bars keep moving on the compositor while the app sleeps.
+// The Blood painter still draws static bars and deterministic preview frames.
+int INAnimateWave(double x, double y, int rgb) {
+    if (!INPanelLive()) return 0;
+    CGPoint origin = CGContextConvertPointToDeviceSpace(ctx, CGPointMake(x, y));
+    waveCenter = CGPointMake(origin.x / 2 + 9.2, origin.y / 2);
+    waveColor = color(rgb);
+    return 1;
+}
+
+void INUpdateWave(CALayer *parent, double h) {
+    if (!waveColor) {
+        [waveLayer removeFromSuperlayer];
+        waveLayer = nil;
+        return;
+    }
+    if (!waveLayer) {
+        waveLayer = CALayer.layer;
+        waveLayer.bounds = CGRectMake(0, 0, 18.4, 18);
+        for (int i = 0; i < 5; i++) {
+            CALayer *bar = CALayer.layer;
+            bar.bounds = CGRectMake(0, 0, 2.4, 3);
+            bar.position = CGPointMake(1.2 + i * 4, 9);
+            bar.cornerRadius = 1.2;
+            // Animate bounds, so rounded ends stay circular at every height.
+            CAKeyframeAnimation *a = [CAKeyframeAnimation animationWithKeyPath:@"bounds.size.height"];
+            NSMutableArray *samples = [NSMutableArray arrayWithCapacity:25];
+            for (int frame = 0; frame <= 24; frame++) {
+                double phase = M_PI * frame / 24.0 + i * 2.0;
+                [samples addObject:@(3.0 + fabs(sin(phase)) * (15.0 - abs(i-2) * 3.5))];
+            }
+            a.values = samples;
+            a.duration = M_PI / 8.0;
+            a.repeatCount = HUGE_VALF;
+            [bar addAnimation:a forKey:@"playback"];
+            [waveLayer addSublayer:bar];
+        }
+        [parent addSublayer:waveLayer];
+    }
+    for (CALayer *bar in waveLayer.sublayers) bar.backgroundColor = waveColor.CGColor;
+    waveLayer.position = CGPointMake(waveCenter.x, parent.geometryFlipped ? waveCenter.y : h - waveCenter.y);
+}
+
 void INPush(void) { CGContextSaveGState(ctx); }
 void INPop(void) { CGContextRestoreGState(ctx); }
 void INTranslate(double x, double y) { CGContextTranslateCTM(ctx,x,y); }

@@ -1,0 +1,48 @@
+namespace inlet
+
+// Sliders track the drag immediately. Other controls activate on release
+// inside the same target, so a misclick can be cancelled by dragging out.
+pub fn Model.accept_click(mut s: Model, action: Action, kind: i32) -> bool {
+    if kind == 11 {
+        s.pressed = .Nothing
+        return action != .Nothing
+    }
+    if kind == 1 {
+        s.pressed = .Nothing
+        if action == .Seek || action == .Volume || action == .Reveal { return true }
+        s.pressed = action
+    }
+    if kind != 3 { return false }
+    let accept = s.pressed != .Nothing && s.pressed == action
+    s.pressed = .Nothing
+    accept
+}
+
+test "mouse can cancel a quit or navigation and release never clicks another control" {
+    let s = Model {}
+    assert !s.accept_click(.Quit, 1)
+    assert !s.accept_click(.Quit, 2)
+    assert !s.accept_click(.Nothing, 3)
+    assert !s.accept_click(.Quit, 3)
+    assert !s.accept_click(.Quit, 1)
+    assert !s.accept_click(.Restore, 3)
+    assert !s.accept_click(.Pin, 1)
+    assert s.accept_click(.Pin, 3)
+    assert s.accept_click(.Pin, 11)
+}
+
+test "drags and reveal only start on mouse down" {
+    let s = Model {}
+    assert s.accept_click(.Seek, 1)
+    assert !s.accept_click(.Seek, 3)
+    assert s.accept_click(.Reveal, 1)
+    assert !s.accept_click(.Quit, 3)
+}
+
+test "playback bars do not request continuous bitmap redraws" {
+    let s = Model { playing: true, track: "Demo" }
+    assert redraw_interval(s) >= 1.0
+    s.open = true
+    s.page = .Player
+    assert redraw_interval(s) >= 1.0
+}

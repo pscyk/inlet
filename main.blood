@@ -95,17 +95,29 @@ priv fn smoke_step(mut s: Model, elapsed: f64) -> bool {
     true
 }
 
+// Playback bars animate independently of the bitmap. Only redraw when
+// visible data changes, at countdown boundaries or during a transition.
+pub fn redraw_interval(s: Model) -> f64 {
+    if s.timer.running() { return 0.2 }
+    if s.open { return 1.0 }
+    30.0
+}
+
 priv fn run(smoke: bool, incoming: bool) needs { Mac } {
-    let start = Mac.start(0)
-    if incoming { Mac.calendar_import() }
+    let start = Mac.start(if smoke { 2 } else { 0 })
     defer Mac.stop()
+    if start < 0.0 { return }
+    if incoming { Mac.calendar_import() }
     Mac.local_time()
-    let s = Model { device: sample(), prefs: Prefs.load() }
+    let s = if smoke {
+        Model { preview: true, device: Device { battery: 0.84, volume: 0.5 }, playing: true,
+            track: "Inlet demo", artist: "Smoke test", length: 218.0, position: 77.0 }
+    } else { Model { device: sample(), prefs: Prefs.load() } }
     s.prefs.apply()
     let e = Event {}
     Mac.poll(0.0, mut e)
     s.size = s.target(e)
-    s.read_player(e.now)
+    if !smoke { s.read_player(e.now) }
     let last = start
     let next_sensor = start
     let next_info = start
@@ -140,7 +152,7 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             if s.prefs.on(SOUND) { Mac.chime() }
             dirty = true
         }
-        if now >= next_sensor {
+        if !smoke && now >= next_sensor {
             Mac.sensors()
             let snapshot = sample()
             let n = change(s.device, snapshot, s.prefs)
@@ -152,7 +164,7 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             next_sensor = now + 0.16
         }
         let received = Mac.music_updates()
-        if now >= next_info || received != media_revision {
+        if !smoke && (now >= next_info || received != media_revision) {
             if received != media_revision {
                 dirty = true
                 media_revision = received
@@ -174,11 +186,10 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
         }
         let moving = s.size.w != goal.w || s.size.h != goal.h || s.size.reveal != goal.reveal
         let animating = s.size.follow(goal, dt, e.reduced != 0)
-        let wave = s.playing && e.reduced == 0 && ((s.open && s.page == .Player) || (!s.open && !s.timer.active()))
         if dirty || moving {
             let action = draw(s, e, "")
-            next_draw = now + if wave { 0.05 } else if s.timer.running() { 0.2 } else if s.open { 1.0 } else { 30.0 }
-            if e.kind == 1 || e.kind == 11 {
+            next_draw = now + redraw_interval(s)
+            if s.accept_click(action, e.kind) {
                 if !s.activate(action, e) { break }
                 if e.kind == 11 && s.open && action != .Pin { s.sticky = true }
                 if s.page == .Calendar && s.open { Mac.calendar_refresh() }
@@ -186,7 +197,7 @@ priv fn run(smoke: bool, incoming: bool) needs { Mac } {
             }
         }
         if !s.open && (dirty || moving) { Mac.keyboard(0) }
-        wait = if force { 0.0 } else if animating { 0.014 } else if wave || smoke { 0.045 }
+        wait = if force { 0.0 } else if animating { 0.014 } else if smoke { 0.045 }
             else if s.entered > 0.0 && !s.open && !s.blocked { 0.035 }
             else { 0.16 }
     }

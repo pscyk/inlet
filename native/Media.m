@@ -3,6 +3,7 @@
 #import <CoreServices/CoreServices.h>
 #import <IOKit/hidsystem/ev_keymap.h>
 #import <ImageIO/ImageIO.h>
+#include <stdatomic.h>
 
 static NSString *const music = @"com.apple.Music";
 static NSString *const spotify = @"com.spotify.client";
@@ -26,6 +27,12 @@ static dispatch_queue_t mediaQueue;
 static BOOL sampling;
 static double nextSample;
 static NSUInteger revision;
+// Worker queues and consent prompts can outlive the subscription that started them.
+static atomic_uint lifecycle;
+static NSArray *playerObservers;
+static id terminationObserver;
+static dispatch_source_t terminationSource;
+static sig_t previousTerm;
 
 static double elapsed(INTrack *track) {
     double t = track.position + (track.playing ? (now() - track.timestamp) * (track.system ? track.rate : 1.0) : 0);
@@ -51,7 +58,7 @@ static void receive(NSString *source, NSDictionary *info) {
     BOOL playing = [state isEqual:@"Playing"];
     BOOL selected = [source isEqual:current.source];
     if ([state isEqual:@"Stopped"]) {
-        if (selected) { current = nil; revision++; nextSample = 0; }
+        if (selected) { current = nil; revision++; updatesReceived++; nextSample = 0; }
         return;
     }
     if (!playing && (![state isEqual:@"Paused"] || (!selected && current.playing))) return;
@@ -77,6 +84,7 @@ static void receive(NSString *source, NSDictionary *info) {
     if (info[@"Playback Position"]) track.position = seconds(info[@"Playback Position"]);
     current = track;
     revision++;
+    updatesReceived++;
     nextSample = 0;
 }
 
@@ -170,7 +178,7 @@ static NSRunningApplication *running(NSString *bundle) {
 
 // MediaRemote publishes epoch timestamps in microseconds. Convert once to
 // system uptime and interpolate locally, including non-1x browser playback.
-static INTrack *decodeSession(NSDictionary *d, double epoch, double uptime) {
+static INTrack *decodeSession(NSDictionary *d, double epoch, double uptime, NSCache *covers) {
     NSString *title = text(d[@"title"]);
     NSString *bundle = text(d[@"parentApplicationBundleIdentifier"]);
     if (!bundle.length) bundle = text(d[@"bundleIdentifier"]);
@@ -190,14 +198,24 @@ static INTrack *decodeSession(NSDictionary *d, double epoch, double uptime) {
     if (t.duration > 0) t.position = fmin(t.position, t.duration);
     t.timestamp = uptime;
     NSString *base64 = text(d[@"artworkData"]);
-    if (base64.length && base64.length < 22000000)
-        t.art = thumbnail([[NSData alloc] initWithBase64EncodedString:base64 options:0]);
+    if (base64.length && base64.length < 22000000) {
+        // Full stream updates frequently resend identical artwork on pauses,
+        // seeks and rate changes. Keep just one decoded thumbnail per feed.
+        t.art = [covers objectForKey:base64];
+        if (!t.art) {
+            t.art = thumbnail([[NSData alloc] initWithBase64EncodedString:base64 options:0]);
+            if (t.art && base64.length <= 4000000) [covers setObject:t.art forKey:base64];
+        }
+    }
     return t;
 }
 
-static void handleSession(NSDictionary *payload) {
-    INTrack *track = decodeSession(payload, NSDate.date.timeIntervalSince1970, now());
+static void handleSession(NSDictionary *payload, unsigned session, NSCache *covers) {
+    if (session != lifecycle) return;
+    INTrack *track = decodeSession(payload, NSDate.date.timeIntervalSince1970, now(), covers);
+    if (!track) [covers removeAllObjects];
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (session != lifecycle) return;
         if (track) {
             NSRunningApplication *app = running(track.source);
             track.application = app.localizedName ?: track.source;
@@ -210,56 +228,99 @@ static void handleSession(NSDictionary *payload) {
 }
 
 static INTrack *selected(void) {
-    // A paused Music window must never win over a playing browser tab.
-    if (systemTrack && (systemTrack.playing || !current.playing ||
+    // A stale Music notification must not take over when a browser pauses.
+    // A different player can take over if it started after the system update.
+    if (systemTrack && (systemTrack.playing || !current.playing || current.timestamp <= systemTrack.timestamp ||
                         [systemTrack.source isEqual:current.source])) return systemTrack;
     return current;
 }
 
-void INMediaStop(void) { INUnsubscribe(); }
+void INMediaStop(void) {
+    lifecycle++;
+    if (terminationSource) {
+        dispatch_source_cancel(terminationSource);
+        signal(SIGTERM, previousTerm);
+        terminationSource = nil;
+    }
+    if (terminationObserver) [NSNotificationCenter.defaultCenter removeObserver:terminationObserver];
+    terminationObserver = nil;
+    for (id observer in playerObservers) [NSDistributedNotificationCenter.defaultCenter removeObserver:observer];
+    playerObservers = nil;
+    INUnsubscribe();
+    mediaQueue = nil;
+    current = systemTrack = nil;
+    sampling = NO;
+    nextSample = 0;
+    revision++;
+}
 uint64_t INMediaUpdates(void) { return updatesReceived; }
+
+static void observeTermination(void) {
+    terminationObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification
+        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n) { INMediaStop(); }];
+    // Command-line termination does not post the AppKit notification. Run all
+    // Objective-C cleanup on the main queue, never in a POSIX signal handler.
+    previousTerm = signal(SIGTERM, SIG_IGN);
+    if (previousTerm == SIG_ERR) return;
+    terminationSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(terminationSource, ^{
+        INMediaStop();
+        [NSApp terminate:nil];
+    });
+    dispatch_activate(terminationSource);
+}
 
 void INMediaStart(void) {
     if (mediaQueue) return;
     mediaQueue = dispatch_queue_create("inlet.players", DISPATCH_QUEUE_SERIAL);
-    INSubscribe(^(NSDictionary *d) { handleSession(d); });
-    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification
-        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n) { INMediaStop(); }];
+    unsigned session = lifecycle;
+    NSCache *covers = [NSCache new];
+    covers.countLimit = 1;
+    observeTermination();
+    INSubscribe(^(NSDictionary *d) { handleSession(d, session, covers); });
     NSDictionary *sources = @{@"com.apple.Music.playerInfo": music,
                               @"com.spotify.client.PlaybackStateChanged": spotify};
+    NSMutableArray *tokens = [NSMutableArray array];
     for (NSString *name in sources) {
-        [NSDistributedNotificationCenter.defaultCenter addObserverForName:name object:nil
+        id token = [NSDistributedNotificationCenter.defaultCenter addObserverForName:name object:nil
             queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-                receive(sources[name], note.userInfo);
+                if (session == lifecycle) receive(sources[name], note.userInfo);
             }];
+        [tokens addObject:token];
     }
+    playerObservers = tokens.copy;
     INMediaRefresh();
 }
 
 void INMediaRefresh(void) {
+    if (!mediaQueue) return;
     INCheckSubscription();
     if (systemTrack && !running(systemTrack.source)) {
         systemTrack = nil;
         updatesReceived++;
     }
-    if (current && !running(current.source)) { current = nil; revision++; nextSample = 0; }
+    if (current && !running(current.source)) { current = nil; revision++; updatesReceived++; nextSample = 0; }
     if (systemTrack.playing || sampling || now() < nextSample) return;
     NSRunningApplication *first = running(current.source ?: music);
     NSRunningApplication *second = running([current.source isEqual:spotify] ? music : spotify);
-    if (!first && !second) return;
+    if (!first && !second) { nextSample = now() + 5; return; }
     sampling = YES;
     NSUInteger token = revision;
     INTrack *last = current;
+    unsigned session = lifecycle;
     dispatch_async(mediaQueue, ^{
+        if (session != lifecycle) return;
         INTrack *result = sample(first, last) ?: last;
-        if (!result.playing && second) {
+        if (!result.playing && second && session == lifecycle) {
             INTrack *other = sample(second, nil);
             if (other.playing || (!result.source && other.source)) result = other;
         }
         dispatch_async(dispatch_get_main_queue(), ^{
+            if (session != lifecycle) return;
             sampling = NO;
             if (revision != token) return; // A notification or click won the race.
             current = result.source ? result : nil;
+            if (current || last) updatesReceived++;
             nextSample = now() + (current.playing ? 5 : 12);
         });
     });
@@ -274,10 +335,13 @@ NSString *INMediaText(int field) {
 }
 
 NSImage *INMediaArt(void) {
-    INTrack *active = selected();
-    return active.art ?: active.icon;
+    return INMediaCover() ?: selected().icon;
 }
-NSImage *INMediaCover(void) { return selected().art; }
+NSImage *INMediaCover(void) {
+    INTrack *active = selected();
+    if (!active.art && active.system && sameSong(active, current)) return current.art;
+    return active.art;
+}
 
 double INMediaValue(int field) {
     INTrack *active = selected();
@@ -302,7 +366,7 @@ static void mediaKey(int action) {
 }
 
 void INMediaAction(int action, double value) {
-    if (action < 1 || action > 5) return;
+    if (!mediaQueue || action < 1 || action > 5) return;
     INTrack *active = selected();
     NSRunningApplication *app = active ? running(active.source) : running(spotify) ?: running(music);
     if (active.system) {
@@ -314,12 +378,12 @@ void INMediaAction(int action, double value) {
     }
     if (action == 5) {
         NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
-        NSURL *url = app.bundleURL ?: [workspace URLForApplicationWithBundleIdentifier:music];
+        NSURL *url = active ? app.bundleURL : [workspace URLForApplicationWithBundleIdentifier:music];
         if (url) [workspace openApplicationAtURL:url configuration:NSWorkspaceOpenConfiguration.configuration
                                completionHandler:nil];
         return;
     }
-    if (action == 4 && (!current || !isfinite(value))) return;
+    if (action == 4 && (!current || current.duration <= 0 || !isfinite(value))) return;
     // A global media key can control an unrelated player. Only use it when
     // there was no selected player, never after Quit or denied Automation.
     if (!app) {
@@ -328,8 +392,11 @@ void INMediaAction(int action, double value) {
     }
     double position = fmax(0, fmin(value, current.duration));
     revision++;
+    unsigned session = lifecycle;
     dispatch_async(mediaQueue, ^{
+        if (session != lifecycle) return;
         AE *target = permitted(app, YES); // Only a user action can prompt.
+        if (session != lifecycle) return;
         if (target && action == 4) {
             sendEvent(target, kAECoreSuite, kAESetData, property('pPos', nil), [AE descriptorWithDouble:position]);
         } else if (target) {
@@ -338,6 +405,7 @@ void INMediaAction(int action, double value) {
             sendEvent(target, suite, command, nil, nil);
         }
         dispatch_async(dispatch_get_main_queue(), ^{
+            if (session != lifecycle) return;
             nextSample = 0;
             INMediaRefresh();
         });
