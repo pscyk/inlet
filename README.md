@@ -1,121 +1,270 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="112" height="112" alt="Inlet app icon" />
+
 # Inlet
 
-A customizable Dynamic Island for Apple Silicon Macs. Hover at the top of your display to see the time, control playback, start a timer or check your next meetings. Move away and the panel folds around the camera. On a display without a notch, it becomes a floating pill.
+### Your Mac's notch, finally doing something cool.
 
-**0.2.0 preview** · macOS 15 or later · Apple Silicon · English interface
+A fast, deeply customizable Dynamic Island for Apple Silicon Macs — built natively in [Blood](https://github.com/anomalyco/blood) & AppKit.<br/>
+**Zero Electron. Zero accounts. Zero telemetry.**
 
 <p>
-  <img alt="Inlet showing the clock and playback controls over a dusk landscape" width="460" src="docs/images/today.png">
-  <img alt="Inlet playback controls with a black background and animated bars" width="460" src="docs/images/now-playing.png">
+  <a href="https://github.com/pscyk/inlet/releases/tag/v0.2.0-rc.1">
+    <img src="https://img.shields.io/badge/release-v0.2.0%20preview-FF995C?style=for-the-badge&labelColor=18181B" alt="v0.2.0 preview" />
+  </a>
+  <img src="https://img.shields.io/badge/macOS-15%2B%20·%20Apple%20Silicon-27272A?style=for-the-badge&labelColor=18181B" alt="macOS 15+ Apple Silicon" />
+  <img src="https://img.shields.io/badge/native-Blood%20%26%20AppKit-27272A?style=for-the-badge&labelColor=18181B" alt="Built with Blood and AppKit" />
+  <img src="https://img.shields.io/badge/privacy-100%25%20Local-27272A?style=for-the-badge&labelColor=18181B" alt="100% Local" />
 </p>
 
-## Install from a DMG
+<p>
+  <a href="https://github.com/pscyk/inlet/releases/tag/v0.2.0-rc.1"><strong>Download Preview</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#around-the-notch">Around the Notch</a>
+  &nbsp;·&nbsp;
+  <a href="#four-spaces-one-hover-away">Features</a>
+  &nbsp;·&nbsp;
+  <a href="#make-it-yours">Themes</a>
+  &nbsp;·&nbsp;
+  <a href="#feel-it-in-your-fingertips">Gestures</a>
+  &nbsp;·&nbsp;
+  <a href="#build-from-source">Build from Source</a>
+</p>
 
-1. Quit any running copy of Inlet.
-2. Open the disk image and drag **Inlet** onto **Applications**.
-3. Eject the image. Open **Inlet** from Applications.
+<br/>
 
-This preview is ad hoc signed for local testing. Downloaded copies may be blocked by Gatekeeper until a Developer ID signed, notarized release is available.
+<img src="docs/images/hero-mac.png" width="100%" alt="Inlet expanded around the MacBook Pro notch over a dusk macOS desktop, showing the clock, upcoming Design review card, and Now Playing controls" />
 
-## Use the island
+</div>
 
-Open Inlet.app. It lives at the top of the screen and has no Dock icon. **Right-click the island** to open Settings. Quit Inlet is always at the bottom right of Settings.
+<br/>
 
-| Gesture | Result |
-| --- | --- |
-| Hover or click | Expand the island. Auto opens a running timer first, then active music, then Today. |
-| Select the sun, note, timer or calendar | Open that tab. A horizontal swipe also switches tabs. |
-| Click the pin | Keep the panel open while working in another app. |
-| Click the black center of the header | Collapse immediately. |
-| Scroll vertically on the compact island or Player | Adjust system volume. Disable this in Behavior if needed. |
-| Option-click | Pin the panel and enter keyboard mode. Move between buttons with Tab, Shift-Tab or arrows. Press Return or Space to select. Escape closes the panel. |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Fluid &amp; genuinely native</strong><br/>
+      Written in Blood, AppKit, and Core Animation. No Chromium, no JS runtime — playback bars animate on their own compositor layer while the app sleeps.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Made for the notch (and beyond)</strong><br/>
+      Hugs your MacBook's camera cutout with seamless concave shoulders, or lifts off into a sleek floating capsule on non-notched displays.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Now Playing everywhere</strong><br/>
+      Controls Apple Music, Spotify, and browser media like YouTube in Firefox — with dancing equalizer bars, track banners, and swipe-to-skip.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Timers that never forget</strong><br/>
+      1–99 minute countdowns with live <code>−1</code>, <code>+1</code>, and <code>+5 min</code> nudges that survive sleep, quit, and relaunch.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Quiet system HUDs</strong><br/>
+      Volume, brightness, audio output switches, battery, Caps Lock, and 5-minute meeting cues peek cleanly beside the camera instead of taking over your screen.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Procedural landscapes &amp; themes</strong><br/>
+      Four mountain-and-tide panoramas painted in code — <strong>Dusk</strong>, <strong>Lilac</strong>, <strong>Tide</strong>, and <strong>Stone</strong> — paired with six accents and portable JSON profiles.
+    </td>
+  </tr>
+</table>
 
-Volume, brightness, audio output, battery, Caps Lock and timer alerts stay beside the notch. A newly playing title briefly expands below it with the track and artist. Browsers can also report videos as tracks. Disable these banners in **Alerts** while keeping the compact indicator and manual playback controls.
+---
 
-### Shortcuts
+## Around the notch
 
-Turn on **General → Open and pin Inlet with ⌃⌥I** to use Control-Option-I from another app. The shortcut is off by default. If another app already owns it, Inlet leaves it alone. Option-click also works without a global shortcut.
+Most of the day, Inlet stays completely out of your way. The moment music starts, a timer runs, or you nudge the volume, your MacBook's notch quietly comes alive.
 
-- Press 1–4 for Today, Player, Timer or Calendar. Command-comma toggles Settings. Escape closes the panel.
-- Tab to the seek bar and use left or right to move ten seconds. On the volume slider the same keys adjust volume by five percentage points.
-- Enable **Behavior → Swipe closed island to skip tracks** to change tracks without opening the panel. Swipe left for next or right for previous. This is independent of swiping between open tabs. A timer or active system alert takes priority.
+<p align="center">
+  <img src="docs/images/mac-notch-states.png" width="100%" alt="Four MacBook Pro notch states: Without Activity (Clean Notch and Idle at a Glance with date and battery) and With Activity (Now Playing with artwork and dancing bars, and Active Timer with circular arc and 18:10 countdown)" />
+</p>
 
-### Timer
+- **Without activity — choose your calm.** Keep it completely invisible (**Clean**), or tuck subtle wings beside the camera with **Date & Battery**, **Time & Weekday**, or **Power Percentage**.
+- **With activity — alive at a glance.** When music plays, cover art sits on the left and five accent-matched bars dance on the right. When a timer runs, a radial ring and monospaced countdown hug the notch until time's up.
 
-<img alt="An active timer with adjustment buttons and an estimated finish time" width="460" src="docs/images/timer.png">
+---
 
-Choose a preset and adjust it from 1 to 99 minutes. While the timer runs, subtract a minute or add one or five. Reset returns to your original selection. The timer survives sleep, quit and relaunch. Paused timers stay paused. If the timer finishes while Inlet is closed, it does not sound a late alarm. Changing the system clock while the app is closed can change the restored remaining time.
+## Live banners & compact HUDs
 
-If you pin another tab, a small completion message appears in the battery area so you can finish what you are doing. The next time you open the island, a finished timer no longer takes priority over music.
+Start a new song and Inlet unfurls a crisp banner underneath the notch — great when a track kicks off inside a buried browser tab. System alerts stay strictly beside the camera so they never get in your way.
 
-## Calendar
+<p align="center">
+  <img src="docs/images/mac-live-activities.png" width="100%" alt="Inlet new track banner dropping below the MacBook notch, alongside compact notch HUDs for Volume (42%), Brightness (66%), Audio Output (Headphones), and a 5-minute meeting cue" />
+</p>
 
-<img alt="Choosing a calendar in Inlet" width="460" src="docs/images/calendar.png">
+Every alert category — **Volume**, **Brightness**, **Power & Low Battery**, **Audio Output**, **Caps Lock**, **New Track Banners**, **Timer Sound**, and **5-Minute Meeting Cues** — can be toggled independently in **Alerts**.
 
-1. In **System Settings → Internet Accounts**, sign in to the Google account you want and enable Calendars.
-2. In Inlet, open **Calendar → Choose account** and enter the email address shown on your primary calendar. Inlet never asks for a password.
-3. Select **Allow calendar access**. EventKit requires full access even to read events. Inlet only requests events from the single matching calendar. It never writes to a calendar.
+---
 
-The panel displays up to three ongoing or upcoming events over seven calendar days. The arrow opens today's calendar in your browser. Selecting a row opens its date with the selected account as a browser hint. Check the active browser account if you use several Google logins.
+## No notch? No problem.
 
-**Alerts → Next event on Today and 5-minute alert** is optional. It shows the next timed event within 24 hours on Today. A short cue beside the camera shows just a calendar icon and the remaining minutes. It uses the live linked calendar. Snapshots, all-day events and past meetings cannot trigger reminders.
+Plugged into a Studio Display, ultrawide monitor, iMac, or Mac mini? Inlet automatically transforms into a free-standing floating pill hovering 3 pt below the top edge — complete with inline volume and brightness sliders.
 
-<img alt="An example event on the right of the Today landscape" width="460" src="docs/images/upcoming.png">
+<p align="center">
+  <img src="docs/images/mac-no-notch.png" width="100%" alt="Inlet on a non-notched macOS display showing a compact floating music pill, an inline 66% brightness slider capsule, and a floating track banner" />
+</p>
 
-Inlet matches the primary address to an exact calendar title on a Google or Gmail CalDAV source, then saves the calendar and source IDs on this Mac. A missing match, a custom account description or a changed ID may require reconnecting. Inlet never falls back to another calendar. Use the account name in the panel to change or disconnect it.
+---
+
+## Four spaces, one hover away
+
+Drift your cursor to the top center of the screen (or hit `⌃⌥I`) and Inlet expands into a tactile four-tab dashboard. In **Auto** mode, it smartly opens a running timer first, then active music, then Today.
+
+<p align="center">
+  <img src="docs/images/mac-tabs.png" width="100%" alt="All four expanded Inlet tabs inside MacBook notch frames: Today with dusk landscape, Now Playing with landscape music backdrop, Timer counting down 18:10, and Calendar with month grid" />
+</p>
+
+- **Today** — Live clock over your chosen procedural panorama, quick transport controls, and an optional **Next up** card when a meeting is within 24 hours.
+- **Now Playing** — Full scrubber, system volume slider, dancing bars, and three backdrop styles: **Pure Black**, your **Landscape**, or the **Album Cover** (automatically falling back to your landscape when art is missing).
+- **Timer** — Quick presets (`5m`, `10m`, `25m`, `45m`), 1–99 min fine-tuning, live `−1` / `+1` / `+5 min` adjustments, and an estimated finish time. Paused or running timers persist across sleep, quit, and relaunch. If you're pinned to another tab when it finishes, a compact **Time's up** pill appears in the battery slot instead of interrupting you.
+- **Calendar** — Always-ready month grid (no permissions needed) plus an optional read-only 7-day agenda from a single Google Calendar synced via macOS Internet Accounts.
+
+<details>
+<summary><strong>How to connect your Google Calendar (read-only, no passwords)</strong></summary>
+
+<br/>
+
+1. Open **System Settings → Internet Accounts**, sign in to your Google account, and turn on **Calendars**.
+2. In Inlet, open the **Calendar** tab, click **Choose account**, and enter the email address shown on your primary calendar. Inlet never asks for a password.
+3. Click **Allow calendar access**. EventKit requires full access even for read-only apps; Inlet only reads events from that single matched calendar and never writes to it.
+
+- Shows up to three ongoing or upcoming events over the next 7 days. Clicking a row opens that date in `calendar.google.com` with your account as a browser hint.
+- Turn on **Alerts → Next event on Today and 5-minute alert** to see your next timed meeting on Today plus a discreet 4-second cue (`📅` + `5m`, no event title) beside the camera five minutes before it starts.
+- Inlet matches your exact primary calendar on a Google/Gmail CalDAV source and never silently falls back to another calendar. See [Calendar data handling](docs/calendar.md) for privacy details and optional one-time local snapshots.
+
+</details>
+
+---
 
 ## Make it yours
 
-<img alt="Appearance preferences with landscape, color, idle and display selectors" width="460" src="docs/images/settings.png">
+Right-click the island anywhere to open **Settings** — every tweak takes effect instantaneously.
 
-- **Appearance** provides four landscapes, three music backdrops, six accent colors, four idle layouts and a choice of the notched or main display.
-- **Behavior** controls the opening gesture and delay, closing delay, default tab, swipes, volume scrolling, haptics and motion. The system Reduce Motion preference takes priority.
-- **Alerts** controls volume, brightness, power, audio devices, Caps Lock, new track banners and timer sounds separately.
-- **General** imports and exports preferences, resets defaults with a second confirmation and lets you opt in to opening at login after moving Inlet to Applications.
+<p align="center">
+  <img src="docs/images/mac-themes.png" width="100%" alt="Inlet Appearance settings alongside all four procedurally drawn landscapes: Dusk with Apricot, Lilac with Iris, Tide with Sky, and Stone with Mint" />
+</p>
 
-Changes take effect immediately. Try the [Quiet](profiles/Quiet.json), [Tide](profiles/Tide.json) or [Dusk](profiles/Dusk.json) profiles with **General → Import**. Export first to keep your previous choices. See the [settings reference](docs/settings.md) for the full JSON format.
+| Section | What you can customize |
+| --- | --- |
+| **Appearance** | 4 procedural landscapes (`Dusk`, `Lilac`, `Tide`, `Stone`), 3 music backdrops (`Black`, `Scene`, `Cover`), 6 accent colors, 4 idle layouts (`Date`, `Time`, `Clean`, `Power`), and notched vs. main display targeting. |
+| **Behavior** | Hover speed (`Fast`, `Med`, `Slow`, or `Click` only), auto-close delay, default tab, scroll-for-volume, tab swipes, closed-island swipe-to-skip, trackpad haptics, and transitions (respects macOS Reduce Motion). |
+| **Alerts** | Independent switches for volume, brightness, power, audio output, Caps Lock, track banners, timer chime, and upcoming meeting reminders. |
+| **General** | Launch at login, one-click JSON profile import/export, double-confirm reset, and opt-in `⌃⌥I` global shortcut. |
 
-## Data and permissions
+**Try a built-in profile** via **General → Import…** (export yours first to keep your setup):
 
-Inlet has no account, analytics, remote service or update agent. Settings and timer state stay in macOS user defaults. Exported profiles contain only appearance and behavior choices. They cannot grant permissions, register login items, or include event and track details.
+| Profile | Vibe |
+| --- | --- |
+| [**Dusk**](profiles/Dusk.json) | Warm Apricot sunset defaults — balanced and expressive. |
+| [**Tide**](profiles/Tide.json) | Deep teal waters, Sky accent, clock & weekday idle wings, landscape player backdrop, relaxed hover delays. |
+| [**Quiet**](profiles/Quiet.json) | Click-only, Clean invisible notch, Stone & Silver palette, reduced motion, minimal alerts. |
 
-- The month grid works without permission. Account details, calendar IDs and event data are excluded from preference exports. Event titles and times remain in memory. Revoke access in System Settings → Privacy & Security → Calendars. [Calendar data handling](docs/calendar.md) also covers optional one-time local snapshots.
-- **Now Playing** reads the current macOS media session, including YouTube in Firefox and other browsers that publish metadata. The app uses the title, artist, playback state, position and cover supplied by that session. The artwork or player icon stays on the left and the animated bars stay on the right. Both the banner and player default to pure black. Choose **Appearance → Music backdrop** to use your landscape or the cover as a background. Cover mode uses your landscape when artwork is missing. The animated bars indicate playback without recording audio. Inlet does not inspect browser tabs or history. Playback actions and seeking depend on what the player supports.
-- The app bundles [MediaRemote Adapter 0.9.1](https://github.com/ungive/mediaremote-adapter/tree/ca788dc4375c50433e64c7891a8002eda2018a3d) under its BSD 3-Clause license. It uses the system Perl executable and a private macOS media API. An OS update may affect support. The full license is included in the app resources.
-- When the system session is unavailable, Music and Spotify can announce tracks locally. Their fallback controls may request Automation access. Other players have best-effort system media keys. No separate player extension is required.
-- Brightness alerts rely on an optional private display API. Unsupported output devices may have no adjustable system volume. System overlays may still appear alongside Inlet. It does not suppress macOS controls, operate on the lock screen or mirror third-party Live Activities.
+See the [settings reference](docs/settings.md) for the complete 19-key JSON schema.
+
+---
+
+## Feel it in your fingertips
+
+Inlet lives quietly at the top of your display with **no Dock icon**. Right-click the island anytime for Settings (and **Quit Inlet** at the bottom right).
+
+| Gesture | What happens |
+| --- | --- |
+| **Hover or click** | Expand the island (`Auto` opens a running timer first, then active music, then Today). |
+| **Horizontal swipe** | Glide smoothly between Today, Now Playing, Timer, and Calendar. |
+| **Swipe closed island** | Skip tracks without even opening the panel — swipe left for next, right for previous *(opt-in in Behavior)*. |
+| **Scroll vertically** | Adjust system volume directly on the compact island or Player *(toggleable in Behavior)*. |
+| **Click the pin** | Keep the island open while you work in other apps. |
+| **Click the black center** | Collapse immediately around the camera. |
+| **Option-click** (`⌥`-click) | Pin the island and enter full keyboard navigation mode. |
+
+> [!TIP]
+> **Keyboard navigation:** Turn on **General → Open and pin Inlet with `⌃⌥I`** to summon Inlet from anywhere (off by default so it never steals an existing shortcut). Once focused, press `1`–`4` to jump tabs, `⌘,` for Settings, `Tab` / `Shift-Tab` / arrows to move focus (or nudge the scrubber by `±10s` and volume by `±5%`), `Return`/`Space` to activate, and `Esc` to close.
+
+---
+
+## Quick install
+
+Requires **macOS 15 or later** on **Apple Silicon**.
+
+1. Download the latest DMG from [**Releases**](https://github.com/pscyk/inlet/releases/tag/v0.2.0-rc.1) (quit any earlier copy of Inlet first).
+2. Open the disk image and drag **Inlet** into **Applications**.
+3. Eject the image and launch **Inlet** from Applications.
+
+> [!NOTE]
+> The **0.2.0 preview** is ad hoc signed for local testing. Downloaded copies may be blocked by Gatekeeper until a Developer ID signed and notarized release is published.
+
+---
+
+## Privacy & under the hood
+
+Inlet has **no account, no analytics, no remote servers, and no background updater**. Preferences and timer state live solely in macOS user defaults. Exported JSON profiles contain only your 19 appearance and behavior settings — never permissions, login items, calendar IDs, event titles, or track history.
+
+<details>
+<summary><strong>Media sessions, permissions &amp; technical notes</strong></summary>
+
+<br/>
+
+- **Now Playing** reads the active macOS media session (including YouTube in Firefox and other browsers that publish session metadata) to show title, artist, state, progress, and cover art. The animated bars indicate playback without ever recording audio, and Inlet never inspects browser tabs or history. Playback actions and seeking depend on what each player supports.
+- Bundles [MediaRemote Adapter 0.9.1](https://github.com/ungive/mediaremote-adapter/tree/ca788dc4375c50433e64c7891a8002eda2018a3d) under its BSD 3-Clause license (included in app resources). It uses the system Perl executable and a private macOS media API; future macOS updates may affect support.
+- When the system session is unavailable, Apple Music and Spotify can still report tracks locally (their fallback controls may request Automation access); other players use best-effort system media keys. No browser extension is needed.
+- **Brightness alerts** use an optional private display API. Fixed-volume output devices may not expose adjustable volume. Inlet does not suppress native macOS overlays, run on the lock screen, or mirror third-party Live Activities.
+- **Calendar access** is strictly read-only and revocable anytime in **System Settings → Privacy & Security → Calendars**.
+
+</details>
+
+---
 
 ## Build from source
 
-Install Xcode Command Line Tools, CMake and [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22) with its matching standard library. Make sure `blood --version` resolves to that version. Run these commands inside a feature worktree.
+Install **Xcode Command Line Tools**, **CMake**, and [**Blood 0.0.22**](https://github.com/anomalyco/blood/releases/tag/v0.0.22) with its matching standard library (verify `blood --version`), then run:
 
 ```sh
 make verify
 open .build/Inlet.app
 ```
 
-The first package build fetches the pinned media adapter source archive and checks its SHA-256 digest before compiling. Subsequent builds reuse the local archive. Users installing the DMG do not need CMake or Blood.
+The first build downloads and SHA-256 verifies the pinned MediaRemote Adapter source archive (cached locally for subsequent builds). End users installing a DMG do not need Blood or CMake.
 
-`make dmg` creates a drag-to-Applications installer at `.build/Inlet.dmg` and verifies it on a fresh read-only mount. Use `make dmg DMG=.build/Inlet-next.dmg` to keep a previous image.
+<details>
+<summary><strong>More build targets, benchmarks &amp; architecture source map</strong></summary>
 
-`make verify` runs the Blood tests, isolated native settings and playback tests, checks, lint, strict native compilation, release build, local packaging, preview rendering and signature verification. `make app` builds just the local app. `make smoke` briefly exercises the actual panel on your desktop with synthetic media and device state.
+<br/>
 
-`make benchmark` runs four offscreen playback scenarios. `make installer-test DMG=.build/QA.dmg` mounts an image, copies the app to a fresh path with spaces and reruns checks after ejecting the image. Pick a new DMG filename for each run. See [the test report](docs/qa.md) for the measured results and remaining release checks.
+### Make targets
 
-The local build is ad hoc signed for development. Follow [the distribution guide](docs/release.md) to prepare a Developer ID signed, notarized download. No publishing or notarization happens during a local build.
+| Command | Purpose |
+| --- | --- |
+| `make app` | Build just the local ad hoc `.build/Inlet.app` bundle. |
+| `make verify` | Run Blood unit tests, 8 native Objective-C test suites, lint, strict Clang checks, local packaging, 30 preview renders, and signature verification. |
+| `make smoke` | Briefly exercise the live panel on your desktop with synthetic media and sensor state. |
+| `make dmg` | Build and verify a drag-to-Applications installer at `.build/Inlet.dmg` (pass `DMG=.build/Inlet-next.dmg` to preserve an existing image). |
+| `make benchmark` | Run four 30-second offscreen playback redraw scenarios (see [docs/qa.md](docs/qa.md) for measured results — 1 bitmap redraw over 30s of steady compact playback vs. 333 in 0.1.2). |
+| `make installer-test DMG=.build/QA.dmg` | Mount a fresh DMG, copy to a path with spaces, eject, and rerun package checks. |
 
-## Source map
+Local builds are ad hoc signed for development. Follow [the distribution guide](docs/release.md) to prepare a Developer ID signed and notarized download.
 
-Blood handles the entry point, state machine, layout, drawing, interaction, settings and transitions. The Objective-C files in `native/` connect to AppKit, system services, accessibility and Core Animation. The playback bars animate on their own layer. There is no browser or JavaScript runtime.
+### Source map
+
+Blood drives the entry point, state machine, layout, drawing, interaction, settings, and transitions. The Objective-C files in `native/` bridge to AppKit, Core Animation, system services, and VoiceOver/accessibility.
 
 | Files | Role |
 | --- | --- |
-| `main.blood`, `model.blood`, `events.blood` | Event loop, countdown, alerts, gestures and actions |
-| `timer.blood`, `glance.blood`, `quick.blood`, `interaction.blood` | Timer recovery, calendar cues, shortcuts and click handling |
-| `island.blood`, `controls.blood`, `today.blood`, `pages.blood` | Geometry, compact activities, tabs, control drawing and hit testing |
-| `landscape.blood` | Procedurally drawn scenery, cached at launch and on theme changes |
-| `preferences.blood`, `settings.blood` | Option schema, defaults and settings UI |
-| `bridge.blood`, `native/` | Foreign function interface and macOS adapters |
-| `model_tests.blood`, `tests/` | Behavioral and preference regression checks |
+| `main.blood`, `model.blood`, `events.blood` | Event loop, countdown, alerts, gestures, and actions |
+| `timer.blood`, `glance.blood`, `quick.blood`, `interaction.blood` | Timer recovery, calendar cues, shortcuts, and click handling |
+| `island.blood`, `controls.blood`, `today.blood`, `pages.blood` | Silhouette geometry, compact activities, tabs, controls, and hit testing |
+| `landscape.blood` | Procedurally drawn mountain-and-tide scenery, cached on launch/theme switch |
+| `preferences.blood`, `settings.blood` | Option schema, defaults, and live Settings UI |
+| `bridge.blood`, `native/` | Foreign function interface and macOS AppKit/system adapters |
+| `model_tests.blood`, `tests/` | Behavioral, playback, calendar, accessibility, and packaging regression tests |
 
-Inlet is an independent implementation with original artwork. It is unaffiliated with Apple or Alcove.
+</details>
+
+---
+
+<p align="center">
+  <sub>Inlet is an independent open-source implementation with original artwork. Unaffiliated with Apple or Alcove.</sub>
+</p>
